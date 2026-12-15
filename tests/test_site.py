@@ -82,3 +82,11 @@ def test_every_post_is_listed_and_searchable_without_scripts(built):
         assert f'<li data-slug="{p["slug"]}">' in html
         assert len(words[p["slug"]]) > 200 and "<" not in words[p["slug"]]
     assert "<li hidden" not in html
+
+
+def test_videos_get_a_cover_with_their_own_words(built):
+    html = site.video("/a.mp4 | /a.jpg | A cat | Meet the <cat>")
+    assert 'href="/a.mp4"' in html and 'alt="A cat"' in html and "<b>Meet the &lt;cat&gt;</b>" in html
+    assert "<b>Watch the video</b>" in site.video("/a.mp4 | /a.jpg | A cat")
+    for page in built[0].rglob("*.html"):  # no bare players: they all go through the cover
+        assert "<video" not in re.sub(r"<script.*?</script>", "", page.read_text(), flags=re.S)

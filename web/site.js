@@ -117,4 +117,46 @@ document.querySelectorAll("pre").forEach((pre) => {
     try { await navigator.clipboard.writeText(b.dataset.copy); note.textContent = "Link copied"; }
     catch (e) { note.textContent = b.dataset.copy; }
   }));
+
+  // Videos: a cover that grows into a big player when you tap or click it.
+  const covers = document.querySelectorAll("a.teaser");
+  if (covers.length) {
+    const box = document.createElement("div");
+    box.className = "lightbox"; box.hidden = true;
+    box.innerHTML = '<div class="player" role="dialog" aria-modal="true" aria-label="Video"><video controls playsinline></video>'
+      + '<button type="button" class="close" aria-label="Close the video">&times;</button></div>';
+    document.body.append(box);
+    const player = box.querySelector(".player"), video = box.querySelector("video"), x = box.querySelector(".close");
+    const calm = matchMedia("(prefers-reduced-motion: reduce)");
+    let cover = null;
+    const fromCover = () => {
+      const a = cover.getBoundingClientRect(), b = player.getBoundingClientRect();
+      return `translate(${a.left - b.left + (a.width - b.width) / 2}px, ${a.top - b.top + (a.height - b.height) / 2}px) scale(${a.width / b.width})`;
+    };
+    const close = () => {
+      if (box.hidden) return;
+      video.pause();
+      const done = () => { box.hidden = true; document.body.style.overflow = ""; cover.focus({ preventScroll: true }); };
+      if (calm.matches) return done();
+      player.animate([{ transform: "none" }, { transform: fromCover() }], { duration: 320, easing: "cubic-bezier(.4,0,.6,1)" });
+      box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320 }).onfinish = done;
+    };
+    covers.forEach((a) => a.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;  // open the file in a tab, like any link
+      e.preventDefault();
+      cover = a;
+      if (video.getAttribute("src") !== a.href) { video.src = a.href; video.poster = a.querySelector("img").src; }
+      video.setAttribute("aria-label", a.querySelector("img").alt);
+      box.hidden = false; document.body.style.overflow = "hidden";
+      if (!calm.matches) {
+        player.animate([{ transform: fromCover(), borderRadius: "40px" }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" });
+        box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
+      }
+      video.play().catch(() => {});
+      x.focus({ preventScroll: true });
+    }));
+    x.addEventListener("click", close);
+    box.addEventListener("click", (e) => { if (e.target === box) close(); });
+    addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  }
 })();

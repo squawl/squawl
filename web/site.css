@@ -113,3 +113,25 @@ picture { display: contents; }
 .consent .yes { background: var(--text); color: var(--bg); }
 .consent .no { background: var(--tile); color: var(--text); }
 @media (max-width: 640px) { .consent { left: 12px; right: 12px; bottom: 12px; max-width: none; } }
+/* Every video waits behind a cover: its picture under Squawl's color, a play eye and your own words.
+     <a class="teaser" href="video.mp4"><img src="poster.jpg" alt="What it shows"><b>Watch the demo</b></a>
+   site.js opens it in a big player. Without scripts it's a link to the video. */
+.teaser { position: relative; display: block; max-width: 560px; margin: 0 auto; border-radius: var(--radius); overflow: hidden; background: #0B0C10; aspect-ratio: 16 / 9;
+          text-decoration: none; box-shadow: 0 16px 44px rgba(11, 12, 16, .16); transition: transform .25s cubic-bezier(.3, .7, .3, 1.3); }
+.teaser img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.teaser::after { content: ""; position: absolute; inset: 0; background: var(--body, var(--blue)); opacity: .72; transition: opacity .25s; }
+.teaser b { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 0 20px; text-align: center; text-wrap: balance;
+            color: #fff; font-size: 17px; line-height: 1.3; text-shadow: 0 1px 8px rgba(11, 12, 16, .45); }
+.teaser b::before { content: ""; width: 92px; height: 88px; background: url("play.svg") center / contain no-repeat; filter: drop-shadow(0 6px 14px rgba(11, 12, 16, .25));
+                    transition: transform .35s cubic-bezier(.3, .7, .3, 1.5); }
+.teaser:hover { transform: scale(1.02); } .teaser:hover::after { opacity: .55; } .teaser:hover b::before { transform: translateY(-6px) scale(1.06); }
+.teaser:focus-visible { outline: 3px solid var(--body, var(--blue)); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) { .teaser, .teaser *, .teaser b::before { transition: none; } .teaser:hover, .teaser:hover b::before { transform: none; } }
+.lightbox { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 24px;
+  background: rgba(11, 12, 16, .82); backdrop-filter: blur(6px); }
+.lightbox[hidden] { display: none; }
+.player { position: relative; width: min(1200px, 100%); border-radius: var(--radius); overflow: hidden; background: #000;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
+.player video { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; max-height: calc(100vh - 48px); }
+.player .close { position: absolute; top: 12px; right: 12px; width: 40px; height: 40px; border-radius: 50%; border: 0;
+  background: rgba(255,255,255,.9); color: #0B0C10; font-size: 26px; line-height: 1; cursor: pointer; }

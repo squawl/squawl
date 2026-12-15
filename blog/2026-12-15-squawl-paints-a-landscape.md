@@ -6,7 +6,7 @@ summary: One spoken request, two minutes, no cuts. Squawl opens a paint app, dra
 We asked out loud for a landscape and let Squawl get on with it.
 
 ```video
-/media/demo.mp4 | /media/demo-poster.jpg | Squawl opens KolourPaint, draws mountains, a house and a river, and saves the picture
+/media/demo.mp4 | /media/demo-poster.jpg | Squawl opens KolourPaint, draws mountains, a house and a river, and saves the picture | See it paint · 2 min
 ```
 
 Nobody touches the mouse. Squawl opens KolourPaint, picks colors and shapes, draws, and saves the file. It's shown in

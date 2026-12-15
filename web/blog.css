@@ -14,7 +14,7 @@ article a { text-decoration-color: var(--blue); text-decoration-thickness: 2px; 
 article :not(pre) > code { white-space: nowrap; background: var(--tile); padding: 2px 7px; border-radius: 8px; font-size: .88em; }
 article pre { background: var(--code-bg); color: #E3E7EE; border-radius: var(--radius); padding: 18px 22px; overflow-x: auto; font-size: 15px; }
 article pre, article .code { margin-bottom: 20px; }
-article video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); background: #000; margin: 26px 0; }
+article .teaser { max-width: none; margin: 26px 0; }
 article table { width: 100%; border-collapse: collapse; margin: 22px 0 26px; font-size: 16px; }
 article th, article td { text-align: left; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); font-weight: 400; }
 article thead th { font-weight: 700; }

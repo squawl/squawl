@@ -8,7 +8,7 @@
 A post is a Markdown file named date-title.md that starts with title, date, by and summary lines.
 "by" is the GitHub name of whoever wrote it, or several with commas.
 Two extra blocks: ```chart (a title and unit, then "label | number" lines) and
-```video (file | poster | description). {words} in braces are filled in from tests/results/,
+```video (file | poster | what it shows | words on the cover). {words} in braces are filled in from tests/results/,
 so a number in a post always comes from a recorded run. Every post gets its own drawing (art.py).
 Link previews need it as a PNG, which rsvg-convert makes (sudo apt install librsvg2-bin).
 """
@@ -82,8 +82,10 @@ def chart(block: str) -> str:
 
 
 def video(block: str) -> str:
-    file, poster, words = (p.strip() for p in block.strip().split("|"))
-    return f'<video controls playsinline preload="none" poster="{poster}" src="{file}" aria-label="{escape(words)}"></video>'
+    """The same cover as on the homepage, with the post's own words on it."""
+    file, poster, shows, *words = (p.strip() for p in block.strip().split("|"))
+    return (f'<a class="teaser" href="{escape(file)}"><img src="{escape(poster)}" alt="{escape(shows)}" width="1920" height="1080">'
+            f'<b>{escape(words[0] if words else "Watch the video")}</b></a>')
 
 
 def read(path: Path, known: dict[str, str]) -> dict:
