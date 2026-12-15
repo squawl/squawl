@@ -26,6 +26,9 @@ same machine. These rules were written, and published, before any of them ran.
   results say so. A person presses Return for each task, because our simulated keys don't reach Skydive. Its microphone is muted, since listening uses up the plan's allowance.
 - **Everything is published,** misses included, with the date, versions, plan and computer.
 
+There are also four longer tasks (`--longer`), written after Squawl was tuned on the twelve. They're timed the same way and
+reported separately.
+
 We count, in this order: tasks solved, then the middle time of the solved tries, then how often someone had to help.
 
 ## What it can't tell you
@@ -40,6 +43,7 @@ python race/run.py squawl                    # all twelve, three tries each
 python race/run.py squawl --only haiku --tries 1
 python race/run.py skydive                   # shows you the text to hand over, and times it
 python race/run.py skydive --hand-over       # fills in Skydive's text box. You press Return
+python race/run.py squawl --longer           # the four longer ones
 python race/run.py squawl --fastest          # the second run. For Skydive, set its Action speed first
 ```
 

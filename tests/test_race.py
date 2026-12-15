@@ -15,9 +15,9 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "race"))
 import run as race  # noqa: E402
-from tasks import LETTER, PHOTOS, SORTED, TASKS, text_of  # noqa: E402
+from tasks import CLAIM, GUESTS, LETTER, LONGER, PHOTOS, SCANS, SORTED, TASKS, UPDATED, text_of  # noqa: E402
 
-TASK = {t.name: t for t in TASKS}
+TASK = {t.name: t for t in TASKS + LONGER}
 
 
 def ring(cx=400, cy=250, r=100, n=60):
@@ -48,6 +48,16 @@ def turn(d, degrees):
         img.rotate(degrees, expand=True).save(d / "picture.png")
 
 
+def scans(d, swap=False):
+    (d / "Scans" / "2025").mkdir()
+    for i, (_, shop, iso) in enumerate(SCANS, 1):
+        if swap and i in (1, 6):
+            shop = {1: "Lumen Electric", 6: "Harbor Cafe"}[i]
+        (d / "Scans" / f"scan-{i}.png").rename(d / "Scans" / ("2025" if iso < "2026" else "") / f"{iso} {shop}.png")
+
+
+SENT = {k: f"${v:.2f}" for k, v in CLAIM.items()}
+BOOKED = {"day": "Thursday", "time": "14:00", "title": "Budget review"}
 FORM = {"name": "Maya Lindqvist", "email": "maya@example.com", "city": "Bergen", "day": "Saturday", "lunch": "yes"}
 RTF = (r"{\rtf1\ansi{\fonttbl\f0\fswiss Helvetica;}{\colortbl;\red255\green255\blue255;}\f0\fs24 \cf0 Salt on quiet wind"
        "\\\nwaves fold over waves again\\\nthe moon pulls them home}")
@@ -57,6 +67,8 @@ GOOD = {
     "form": lambda d, web: web.update(form=FORM), "cheapest": lambda d, web: web.update(cart=["south"]),
     "prices": lambda d, web: (d / "prices.txt").write_text("12.40\n7.25\n18.95\n3.15\n9.80\n51.55\n"), "question": lambda d, web: web.update(answer=["1987"]),
     "rotate": lambda d, web: turn(d, -90), "circle": lambda d, web: web.update(drawing=ring()),
+    "expenses": lambda d, web: web.update(claim=[SENT]), "meeting": lambda d, web: web.update(booking=[BOOKED]),
+    "guests": lambda d, web: (d / "guests.txt").write_text("\n".join(UPDATED)), "scans": lambda d, web: scans(d),
 }
 BAD = [
     ("rename", lambda d, web: rename(d, "beach{}.png")), ("sort", lambda d, web: sort(d, skip="todo.txt")), ("invoice", lambda d, web: copy_invoice(d, 4417)),
@@ -66,6 +78,9 @@ BAD = [
     ("question", lambda d, web: web.update(answer=["1979", "1987"])), ("rotate", lambda d, web: turn(d, 90)), ("rotate", lambda d, web: turn(d, 180)),
     ("circle", lambda d, web: web.update(drawing=ring(cx=120, cy=90, r=60))), ("circle", lambda d, web: web.update(drawing=[[300 + i * 4, 250] for i in range(50)])),
     ("circle", lambda d, web: web.update(drawing=[[x, y] for x in range(300, 501, 10) for y in (150, 350)] + [[x, y] for y in range(150, 351, 10) for x in (300, 500)])),  # a square
+    ("expenses", lambda d, web: web.update(claim=[{**SENT, "travel": "145.25", "total": "480.40"}])), ("expenses", lambda d, web: web.update(claim=[SENT, SENT])),
+    ("expenses", lambda d, web: web.update(claim=[{**SENT, "meals": "about 50"}])), ("meeting", lambda d, web: web.update(booking=[{**BOOKED, "time": "10:00"}, BOOKED])),
+    ("guests", lambda d, web: (d / "guests.txt").write_text("\n".join([*GUESTS[:-1], "Tom Bakker, no, fish"]))), ("scans", lambda d, web: scans(d, swap=True)),
 ]
 
 
@@ -79,7 +94,7 @@ def start(tmp_path):
 
 
 def test_every_task_is_covered():
-    assert len(TASKS) == 12 and {t.name for t in TASKS} - {"dark"} == set(GOOD)
+    assert len(TASKS) == 12 and len(LONGER) == 4 and set(TASK) - {"dark"} == set(GOOD)
 
 
 @pytest.mark.parametrize("name", GOOD)
@@ -121,7 +136,7 @@ def test_pages_report_what_was_done():
         post("answer+", "1987")
         post("form", FORM)
         assert race.Pages.web == {"answer": ["1979", "1987"], "form": FORM}
-        for t in TASKS:
+        for t in TASKS + LONGER:
             if t.opens:
                 assert urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/{t.opens}").status == 200
     finally:
@@ -184,3 +199,12 @@ def test_only_closes_what_was_not_there_before(monkeypatch):
     assert len(closed) == 1 and "close window id 47" in closed[0] and "not (busy" in closed[0]
     assert not any("System Settings" in t for t in said)  # it was open before, so it's yours
     assert all(race.SITE in t for t in said if "Chrome" in t or "Safari" in t)  # only our own pages
+
+
+def test_the_three_calendars_leave_one_hour_free():
+    import re
+    page = (Path(race.__file__).parent / "site" / "meeting.html").read_text()
+    weeks = [[row.split("|") for row in re.findall(r'"([^"]*)"', week)] for week in re.findall(r"(?:ana|ben|chloe): \[(.*?)\],\n", page)]
+    free = lambda people: [(hour, day) for hour in range(8) for day in range(5) if not any(w[hour][day] for w in people)]  # noqa: E731
+    assert len(weeks) == 3 and free(weeks) == [(5, 3)]  # Thursday, 14:00
+    assert all(len(free([w for w in weeks if w is not one])) > 1 for one in weeks)  # all three calendars matter

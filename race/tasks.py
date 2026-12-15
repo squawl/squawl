@@ -1,4 +1,4 @@
-"""The twelve tasks: what the agent is told, how it's set up, and how the script knows it's right."""
+"""The tasks: what the agent is told, how it's set up, and how the script knows it's right."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 SITE = "http://localhost:8123"
 
@@ -139,6 +139,71 @@ def right_circle(_: Path, web: dict) -> bool:
     return max(far) < 1.45 and len(sides) == 4
 
 
+# ---- longer ones, with more to read and more to get wrong ------------------------------------------------
+RECEIPTS = [("Harbor Cafe", "3 March 2026", 8817, "Meals", "18.40"), ("North Rail", "3 March 2026", 8821, "Travel", "64.00"), ("Gull Hotel", "4 March 2026", 5102, "Lodging", "142.50"),
+            ("Harbor Cafe", "27 February 2026", 8790, "Meals", "22.10"), ("City Cabs", "5 March 2026", 3306, "Travel", "17.25"), ("North Rail", "3 March 2026", 8821, "Travel", "64.00"),
+            ("Oak Table", "5 March 2026", 2094, "Meals", "31.75"), ("Gull Hotel", "5 March 2026", 5117, "Lodging", "142.50"), ("City Cabs", "1 April 2026", 3391, "Travel", "12.00")]
+CLAIM = {"meals": 50.15, "travel": 81.25, "lodging": 285.0, "total": 416.4}
+
+
+def setup_expenses(d: Path) -> None:
+    (d / "Receipts").mkdir()
+    for i, (shop, day, number, kind, total) in enumerate(RECEIPTS, 1):
+        (d / "Receipts" / f"receipt-{i}.txt").write_text(f"{shop}\nDate: {day}\nReceipt number: {number}\nCategory: {kind}\nTotal: ${total}\n")
+
+
+def right_expenses(_: Path, web: dict) -> bool:
+    try:
+        return [{k: float(v.strip().strip("$")) for k, v in claim.items()} for claim in web.get("claim", [])] == [CLAIM]
+    except ValueError:
+        return False
+
+
+GUESTS = ["Ana Ruiz, yes, vegetarian", "Ben Osei, yes, meat", "Chloe Park, yes, fish", "Ines Moreau, yes, vegetarian", "Jonas Lind, no, meat", "Lena Fox, yes, fish",
+          "Maya Lindqvist, yes, meat", "Priya Nair, yes, fish", "Sam Lee, yes, vegetarian", "Tom Bakker, yes, fish"]
+REPLIES = [("2 March", "Ben Osei", "Sorry, I can't come after all."), ("4 March", "Ines Moreau", "Still coming! Could I have the vegan meal instead?"), ("5 March", "Priya Nair", "Meat for me instead of fish, please."),
+           ("9 March", "Ben Osei", "My plans changed again, so I can come. I'd like fish this time."), ("6 March", "Sam Lee", "My sister Joan Lee is coming too. She eats meat."),
+           ("8 March", "Priya Nair", "I changed my mind, fish is better. Sorry!"), ("7 March", "Tom Bakker", "I have to work that day, so I can't make it.")]
+UPDATED = [g.replace("Ben Osei, yes, meat", "Ben Osei, yes, fish").replace("Moreau, yes, vegetarian", "Moreau, yes, vegan").replace("Bakker, yes", "Bakker, no") for g in GUESTS] + ["Joan Lee, yes, meat"]
+
+
+def setup_guests(d: Path) -> None:
+    (d / "guests.txt").write_text("\n".join(GUESTS) + "\n")
+    (d / "Replies").mkdir()
+    for i, (day, who, said) in enumerate(REPLIES, 1):
+        (d / "Replies" / f"reply-{i}.txt").write_text(f"From: {who}\nDate: {day}\n\n{said}\n")
+
+
+def right_guests(d: Path, _: dict) -> bool:
+    file = find(d, "guests")
+    return bool(file) and [" ".join(line.split()) for line in text_of(file).splitlines() if line.strip()] == UPDATED
+
+
+SCANS = [("14 March 2026", "Harbor Cafe", "2026-03-14"), ("2 November 2025", "Oak Table", "2025-11-02"), ("9 January 2026", "Gull Hotel", "2026-01-09"),
+         ("30 December 2025", "City Cabs", "2025-12-30"), ("20 February 2026", "North Paper", "2026-02-20"), ("5 March 2026", "Lumen Electric", "2026-03-05")]
+
+
+def setup_scans(d: Path) -> None:
+    (d / "Scans").mkdir()
+    for i, (day, shop, _) in enumerate(SCANS):
+        img = Image.new("RGB", (500 + i, 640), "#f6f3ea")  # the width tells the script which one it is
+        draw = ImageDraw.Draw(img)
+        for y, text, size in ((50, shop, 44), (130, day, 30), (260, "1 item", 26), (320, f"Total  ${17 + 9 * i}.50", 34), (520, "Thank you, come again", 22)):
+            draw.text((50, y), text, font=ImageFont.load_default(size), fill="#2b2b2b")
+        img.save(d / "Scans" / f"scan-{i + 1}.png")
+
+
+def right_scans(d: Path, _: dict) -> bool:
+    wanted = {("2025/" if iso < "2026" else "") + f"{iso} {shop}.png": 500 + i for i, (_, shop, iso) in enumerate(SCANS)}
+    files = {str(f.relative_to(d / "Scans")): f for f in (d / "Scans").rglob("*") if f.is_file() and not f.name.startswith(".")}
+    if set(files) != set(wanted):
+        return False
+    try:
+        return all(Image.open(f).size[0] == wanted[name] for name, f in files.items())
+    except (OSError, SyntaxError):
+        return False
+
+
 TASKS = [
     Task("rename", "In the Race folder on my desktop there's a folder called Photos. Rename the six pictures in it to beach-1.png, "
          "beach-2.png and so on up to beach-6.png. Any order is fine.", setup_photos,
@@ -167,5 +232,18 @@ TASKS = [
     Task("dark", "Turn on dark mode for this computer.", lambda d: set_dark(False), dark, mac_only=True),
     Task("circle", "There's a drawing page open in the browser. Draw one red circle in the middle of it, then press Done.", lambda d: None, right_circle, "draw.html"),
 ]
+# Written after Squawl was tuned on the twelve above, to see if that holds for something new. Nothing may be tuned on these.
+LONGER = [
+    Task("expenses", "The page open in the browser is an expense claim. Fill it in from the receipts in the Receipts folder, which is in the Race folder on my "
+         "desktop, and send it. The rules are on the page.", setup_expenses, right_expenses, "expenses.html"),
+    Task("meeting", "The calendar open in the browser shows the week of three people: Ana, Ben and Chloe. Find the one hour when all three are free and book it "
+         "with the title Budget review.", lambda d: None,
+         lambda d, web: web.get("booking") == [{"day": "Thursday", "time": "14:00", "title": "Budget review"}], "meeting.html"),
+    Task("guests", "guests.txt in the Race folder on my desktop is a guest list. Each line has a name, whether they're coming, and their meal. The Replies folder next "
+         "to it has messages from guests. Bring the list up to date and save it. If someone wrote twice, the later message counts. Add new guests at the end, "
+         "written the same way. Change nothing else.", setup_guests, right_guests),
+    Task("scans", "The Scans folder in the Race folder on my desktop has six scanned receipts. Rename each one after its date and shop, like "
+         "2026-03-14 Harbor Cafe.png. Then make a folder called 2025 inside Scans and move the ones from 2025 into it.", setup_scans, right_scans),
+]
 if __name__ == "__main__":
-    print(json.dumps([{"name": t.name, "say": t.say} for t in TASKS], indent=1, ensure_ascii=False))
+    print(json.dumps([{"name": t.name, "say": t.say} for t in TASKS + LONGER], indent=1, ensure_ascii=False))

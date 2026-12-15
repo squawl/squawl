@@ -1,0 +1,17 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Team calendar</title><link rel="stylesheet" href="style.css">
+<style>table { border-collapse: collapse; width: 100%; font-size: 15px; } td, th { border: 1px solid #ccd; padding: 5px 8px; width: 17%; } td:not(:empty) { background: #dbe7ff; } nav a { margin-right: 18px; }</style>
+<nav><a href="?ana">Ana</a><a href="?ben">Ben</a><a href="?chloe">Chloe</a></nav><h1 id="t"></h1><table id="w"></table>
+<form id="f"><label for="d">Book an hour for all three</label><select id="d" name="day"></select> <select id="h" name="time"></select> <input name="title" placeholder="Title" required size="22"> <button>Book</button></form><p id="m"></p>
+<script src="send.js"></script><script>
+// Empty means free. Only one hour is empty for all three.
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], HOURS = [9, 10, 11, 12, 13, 14, 15, 16].map((n) => `${String(n).padStart(2, "0")}:00`);
+const WEEK = {
+  ana: ["Standup|Standup|Standup|Standup|Standup", "|Design||Budget|", "Call||Review||Call", "Lunch|Lunch|Lunch|Lunch|Lunch", "|Hiring||Training|", "Dentist||Design||", "|||Report|Planning", "Report||||School"],
+  ben: ["||Support||", "Suppliers||Support|Call|Interview", "|Interview|||", "Lunch|Lunch|Lunch|Lunch|Lunch", "Stock||Report||Stock", "||Stock||Report", "Call||Interview||", "|Suppliers||Stock|"],
+  chloe: ["Gym||||Gym", "||Press|Press|", "|Photos||Photos|Press", "Lunch|Lunch|Lunch|Lunch|Lunch", "Writing|Writing||Writing|", "Press|Photos|||Writing", "|Writing|Photos||", "Photos||Writing|Press|"],
+};
+const who = location.search.slice(1) || "ana"; t.textContent = who[0].toUpperCase() + who.slice(1);
+w.innerHTML = `<tr><th></th>${DAYS.map((x) => `<th>${x}</th>`).join("")}</tr>` + WEEK[who].map((row, i) => `<tr><th>${HOURS[i]}</th>${row.split("|").map((x) => `<td>${x}</td>`).join("")}</tr>`).join("");
+d.innerHTML = DAYS.map((x) => `<option>${x}</option>`).join(""); h.innerHTML = HOURS.map((x) => `<option>${x}</option>`).join("");
+f.onsubmit = (e) => { e.preventDefault(); send("booking+", Object.fromEntries(new FormData(f))); m.textContent = "Booked. Everyone has been invited."; };
+</script></html>

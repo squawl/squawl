@@ -1,0 +1,5 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Expense claim</title><link rel="stylesheet" href="style.css">
+<h1>Expense claim, March 2026</h1><ul><li>Only receipts dated in March 2026 count.</li><li>Two copies of the same receipt number count once.</li><li>A claim can be sent once, so check it first.</li></ul>
+<form id="f"><label for="m">Meals</label><input id="m" name="meals" required size="12"><label for="t">Travel</label><input id="t" name="travel" required size="12">
+<label for="l">Lodging</label><input id="l" name="lodging" required size="12"><label for="a">Total</label><input id="a" name="total" required size="12"><p><button>Send claim</button></p></form>
+<script src="send.js"></script><script>f.onsubmit = (e) => { e.preventDefault(); send("claim+", Object.fromEntries(new FormData(f))); document.body.innerHTML = "<h1>Claim sent</h1><p>You'll hear from us.</p>"; };</script></html>

@@ -26,7 +26,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from tasks import SITE, TASKS, Task, dark, set_dark  # noqa: E402
+from tasks import LONGER, SITE, TASKS, Task, dark, set_dark  # noqa: E402
 
 HERE = Path(__file__).parent
 MAC = platform.system() == "Darwin"
@@ -340,6 +340,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description="Twelve everyday tasks, timed until the result is right.")
     p.add_argument("who", help="squawl, or the name of another agent you'll hand the tasks to yourself")
     p.add_argument("--only", default="", help="part of a task's name")
+    p.add_argument("--longer", action="store_true", help="the four longer tasks instead of the twelve")
     p.add_argument("--tries", type=int, default=3)
     p.add_argument("--limit", type=float, default=600, help="seconds per try")
     p.add_argument("--note", default="", help="plan, speed setting and version, for the results file")
@@ -353,7 +354,7 @@ def main() -> int:
     if args.fastest and who == "squawl":
         squawl += ["--fast", "--pace", "fast"]
         args.note = args.note or "fastest settings: --fast --pace fast"
-    tasks = [t for t in TASKS if args.only in t.name and (MAC or not t.mac_only)]
+    tasks = [t for t in (LONGER if args.longer else TASKS) if args.only in t.name and (MAC or not t.mac_only)]
     if not tasks:
         return p.error("no such task")
     print(f"{len(tasks)} tasks, {args.tries} tries each, at most {args.limit / 60:g} minutes per try.")
