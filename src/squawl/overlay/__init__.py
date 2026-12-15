@@ -66,6 +66,7 @@ def float_on_mac(window_id: int) -> None:
     window.setIgnoresMouseEvents_(True)
     window.setHidesOnDeactivate_(False)
     window.setHasShadow_(False)
+    return window.windowNumber()
 
 
 class OverlayPresence(Presence):
@@ -73,6 +74,13 @@ class OverlayPresence(Presence):
 
     def __init__(self, window: "Window") -> None:
         self.w = window
+
+    def window(self) -> int | None:
+        return self.w.number
+
+    def areas(self) -> list[tuple[int, int, int, int]]:
+        self.w.bridge.look.emit()  # the answer arrives in time for the next call
+        return self.w.areas
 
     def _js(self, code: str) -> None:
         self.w.bridge.js.emit(code)
@@ -133,6 +141,7 @@ def run(main: Callable[[OverlayPresence], int], color: str | None = None) -> int
         js = Signal(str)
         visible = Signal(bool)
         quit = Signal()
+        look = Signal()
 
     global Window  # so OverlayPresence's annotation resolves
 
@@ -158,6 +167,8 @@ def run(main: Callable[[OverlayPresence], int], color: str | None = None) -> int
             self.load(url)
             self.bridge.js.connect(self.run_js)
             self.bridge.visible.connect(self.set_shown, Qt.BlockingQueuedConnection)
+            self.bridge.look.connect(self.find_areas)
+            self.areas: list[tuple[int, int, int, int]] = []
             self.bridge.quit.connect(app.quit)
             self.sampler = None
             timer = QTimer(self)
@@ -201,6 +212,15 @@ def run(main: Callable[[OverlayPresence], int], color: str | None = None) -> int
             # Objects don't survive the trip back from JavaScript; JSON text does.
             self.page().runJavaScript("window.squawl ? JSON.stringify(squawl.box()) : ''", 0, self.got_box)
 
+        @Slot()
+        def find_areas(self) -> None:
+            self.page().runJavaScript("window.squawl ? JSON.stringify(squawl.areas()) : ''", 0, self.got_areas)
+
+        def got_areas(self, text) -> None:
+            ox, oy = self.origin()
+            self.areas = [(round((x0 + ox) * self.dpr), round((y0 + oy) * self.dpr), round((x1 + ox) * self.dpr), round((y1 + oy) * self.dpr))
+                          for x0, y0, x1, y1 in json.loads(text or "[]")]
+
         def got_box(self, text) -> None:
             if not text:
                 return
@@ -226,8 +246,7 @@ def run(main: Callable[[OverlayPresence], int], color: str | None = None) -> int
 
     window = Window()
     window.show()
-    if MAC:
-        float_on_mac(int(window.winId()))
+    window.number = float_on_mac(int(window.winId())) if MAC else int(window.winId())
     presence = OverlayPresence(window)
     result = {"code": 0}
 

@@ -72,7 +72,7 @@ def test_agent_loop_runs_actions_and_returns_screenshots():
     assert second["previous_response_id"] == "resp_1"
     out = second["input"][0]
     assert out["type"] == "computer_call_output" and out["call_id"] == "c1"
-    assert out["output"]["image_url"].startswith("data:image/png;base64,")
+    assert out["output"]["image_url"].startswith("data:image/jpeg;base64,")
     assert said == ["Done."]
 
 

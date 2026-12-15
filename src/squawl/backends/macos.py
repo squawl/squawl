@@ -10,6 +10,7 @@ two pixels wide on Retina screens, so they're converted on the way in and out.
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -21,7 +22,7 @@ import mss
 import Quartz as Q
 from PIL import Image
 
-from .base import Backend
+from .base import GLANCE, NOT_ZERO, Backend
 
 ALLOW = """macOS hasn't allowed Squawl to {what} yet.
 Open System Settings > Privacy & Security and turn on the app you run Squawl in (usually Terminal) under:
@@ -73,6 +74,7 @@ def parse(combo: str) -> tuple[list[str], str | None]:
 
 class MacBackend(Backend):
     name = "macos"
+    system = "macOS"
 
     def __init__(self) -> None:
         # Each check also makes macOS show its own dialog the first time.
@@ -95,8 +97,37 @@ class MacBackend(Backend):
 
     def screenshot(self) -> Image.Image:
         shot = self._sct.grab(self._sct.monitors[1])
-        img = Image.frombytes("RGB", shot.size, shot.rgb)
+        img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
         return img if img.size == self._size else img.resize(self._size)
+
+    def open_app(self, name: str) -> str | None:
+        wanted = name.strip().removesuffix(".app")
+        if not wanted or "/" in wanted:  # an app's name, not a file: opening a script would run it
+            return None
+        if subprocess.run(["open", "-a", wanted], capture_output=True, timeout=20).returncode:
+            return None
+        for _ in range(60):  # up to three seconds
+            # macOS sometimes doesn't say who has the keyboard. Then go by the topmost window.
+            pid = self._focused_process() or next((p for p, *_ in self._windows()), None)
+            app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid) if pid else None
+            file = app.bundleURL().lastPathComponent().removesuffix(".app") if app and app.bundleURL() else ""
+            if app and wanted.lower() in (str(app.localizedName()).lower(), file.lower()):
+                return str(app.localizedName())
+            time.sleep(0.05)
+        raise RuntimeError(f"{wanted} was started but isn't in front yet. Take a screenshot.")
+
+    def glance(self) -> bytes | None:
+        w, h = GLANCE
+        squawl = self.mascot.window() if self.mascot else None  # everything below it, so it isn't in the picture
+        which = Q.kCGWindowListOptionOnScreenBelowWindow if squawl else Q.kCGWindowListOptionOnScreenOnly
+        shot = Q.CGWindowListCreateImage(Q.CGDisplayBounds(Q.CGMainDisplayID()), which, squawl or Q.kCGNullWindowID, Q.kCGWindowImageNominalResolution)
+        if not shot:
+            return None
+        gray = bytearray(w * h)
+        page = Q.CGBitmapContextCreate(gray, w, h, 8, w, Q.CGColorSpaceCreateDeviceGray(), Q.kCGImageAlphaNone)
+        Q.CGContextSetInterpolationQuality(page, Q.kCGInterpolationMedium)
+        Q.CGContextDrawImage(page, Q.CGRectMake(0, 0, w, h), shot)
+        return bytes(gray).translate(NOT_ZERO)
 
     def _point(self, x: int, y: int) -> tuple[float, float]:
         return x / self._scale + self._left, y / self._scale + self._top
@@ -161,19 +192,19 @@ class MacBackend(Backend):
             total |= _MODS[m][0]
         return total
 
-    def _press(self, code: int, down: bool, flags: int = 0, text: str = "") -> None:
+    def _press(self, code: int, down: bool, flags: int = 0, text: str = "", rest: float = 0.004) -> None:
         event = Q.CGEventCreateKeyboardEvent(self._source, code, down)
         Q.CGEventSetFlags(event, flags)
         if text:
             Q.CGEventKeyboardSetUnicodeString(event, len(text.encode("utf-16-le")) // 2, text)
         Q.CGEventPost(Q.kCGHIDEventTap, event)
-        time.sleep(0.004)
+        time.sleep(rest)
 
     def type_text(self, text: str) -> None:
         for ch in text.replace("\r\n", "\n"):
             code = {"\n": 36, "\t": 48}.get(ch)
             for down in (True, False):  # the character itself, so the keyboard layout doesn't matter
-                self._press(code if code is not None else 0, down, text="" if code is not None else ch)
+                self._press(code if code is not None else 0, down, text="" if code is not None else ch, rest=0.002)
 
     def key(self, combo: str, repeat: int = 1) -> None:
         for _ in range(repeat):

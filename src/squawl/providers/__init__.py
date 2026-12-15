@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 
 from .. import name
+from .common import DEFAULT_MODELS
 from pathlib import Path
 from typing import Any
 
@@ -71,11 +72,8 @@ def create_agent(provider: str, **kwargs: Any):
 def default_model(provider: str) -> str:
     if os.environ.get("SQUAWL_MODEL"):
         return os.environ["SQUAWL_MODEL"]
-    if provider == "anthropic":
-        from .claude import DEFAULT_MODEL
-    else:
-        from .gpt import DEFAULT_MODEL
-    return DEFAULT_MODEL
+    return DEFAULT_MODELS[provider]
+
 
 
 JUDGE_PROMPT = """You decide whether something a microphone picked up was said to a voice assistant named {name}.

@@ -67,3 +67,10 @@ def test_old_sal_variables_still_work(monkeypatch):
     config.legacy()
     assert os.environ["SQUAWL_ANTHROPIC_API_KEY"] == "old-key"
     monkeypatch.delenv("SQUAWL_ANTHROPIC_API_KEY")
+
+
+def test_the_model_is_told_which_system_it_is_on():
+    from squawl.providers.common import system_prompt
+
+    assert "This computer runs macOS." in system_prompt(system="macOS")
+    assert "This computer runs" not in system_prompt()

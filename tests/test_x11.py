@@ -171,9 +171,64 @@ def test_scrolling_goes_the_right_way(desk):
     computer, look = desk
     lines = "\n".join(f"line {i}" for i in range(300))
     computer.run("type", {"text": lines})
-    bottom = look(lambda s: s["text"] == lines and s["top"] > 0.5)["top"]
+    look(lambda s: s["text"] == lines and s["top"] > 0.5)
+    time.sleep(0.3)  # it may still be scrolling to the last line
+    bottom = look()["top"]
     computer.run("scroll", {"coordinate": [200, 200], "scroll_direction": "up", "scroll_amount": 5})
     up = look(lambda s: s["top"] < bottom)["top"]
     assert bottom > 0.5 and up < bottom
     computer.run("scroll", {"coordinate": [200, 200], "scroll_direction": "down", "scroll_amount": 2})
     assert up < look(lambda s: s["top"] > up)["top"] <= bottom
+
+
+def test_glance_sees_changes_but_not_squawl(desk):
+    from types import SimpleNamespace
+
+    from squawl.backends.base import GLANCE
+    from squawl.computer import changed
+
+    computer, look = desk
+    backend = computer.backend
+    look(lambda seen: "text" in seen)
+    before = backend.glance()
+    assert len(before) == GLANCE[0] * GLANCE[1] and 0 not in before
+    assert not changed(before, backend.glance())
+    computer.run("left_click", {"coordinate": [100, 100]})
+    computer.run("type", {"text": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM\n" * 8})
+    look(lambda seen: seen["text"].count("M") == 53 * 8)
+    time.sleep(0.2)
+    assert changed(before, backend.glance())
+    backend.mascot = SimpleNamespace(areas=lambda: [(0, 0, 800, 600)])  # Squawl is drawn over all of that
+    assert 0 in backend.glance() and not changed(before, backend.glance())
+
+
+def test_a_wait_ends_early_on_a_real_screen(desk):
+    computer, look = desk
+    look(lambda seen: "text" in seen)
+    computer.run("left_click", {"coordinate": [100, 100]})
+    computer.run("type", {"text": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW\n" * 8})
+    start = time.monotonic()
+    computer.run("wait", {"duration": 3})
+    assert time.monotonic() - start < 1.5
+
+
+def test_open_app_by_name(desk, tmp_path, monkeypatch):
+    need("gtk-launch")
+    computer, look = desk
+    look(lambda seen: "text" in seen)
+    apps = tmp_path / "share/applications"
+    apps.mkdir(parents=True)
+    script = tmp_path / "pad.py"
+    script.write_text("import tkinter as tk; r = tk.Tk(); r.title('Pad'); r.geometry('400x300+200+200'); t = tk.Text(r); t.pack(); t.focus_force(); r.after(15000, r.destroy); r.mainloop()")
+    (apps / "squawl-test-pad.desktop").write_text(f"[Desktop Entry]\nType=Application\nName=Squawl Test Pad\nExec={sys.executable} {script}\n\n[Desktop Action new]\nName=Other Thing\n")
+    (apps / "hidden.desktop").write_text("[Desktop Entry]\nType=Application\nName=Secret Helper\nNoDisplay=true\nExec=true\n")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
+    for wrong in ("Other Thing", "Secret Helper", "", str(script)):
+        assert computer.run("open_app", {"name": wrong}).is_error
+    # Without a window manager nothing reports the active window, so watch for the launch itself.
+    opened = []
+    monkeypatch.setattr(computer.backend, "active_window", lambda: opened and "pad" or "before")
+    real = subprocess.Popen
+    monkeypatch.setattr("squawl.backends.x11.subprocess.Popen", lambda cmd, **k: opened.append(cmd) or real(cmd, **k))
+    assert computer.run("open_app", {"name": "squawl test pad"}).content[0]["text"] == "Squawl Test Pad is in front."
+    assert opened == [["gtk-launch", "squawl-test-pad.desktop"]]

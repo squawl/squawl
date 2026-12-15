@@ -4,16 +4,19 @@ keys and windows with xdotool."""
 from __future__ import annotations
 
 import ctypes
+import os
+import re
 import shutil
 import subprocess
 import time
+from pathlib import Path
 
 import mss
 from PIL import Image
 from Xlib import X, display, error
 from Xlib.ext import xtest
 
-from .base import Backend
+from .base import GLANCE, NOT_ZERO, Backend
 
 _BUTTONS = {"left": 1, "middle": 2, "right": 3}
 _SCROLL = {"up": 4, "down": 5, "left": 6, "right": 7}
@@ -69,6 +72,7 @@ class _Idle:
 
 class X11Backend(Backend):
     name = "linux-x11"
+    system = "Linux"
 
     def __init__(self) -> None:
         if shutil.which("xdotool") is None:
@@ -87,7 +91,35 @@ class X11Backend(Backend):
 
     def screenshot(self) -> Image.Image:
         shot = self._sct.grab(self._monitor)
-        return Image.frombytes("RGB", shot.size, shot.rgb)
+        return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+
+    def open_app(self, name: str) -> str | None:
+        wanted, found = name.strip().lower(), {}
+        for base in (os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), *(os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"), "/var/lib/snapd/desktop"):
+            for file in Path(base, "applications").glob("*.desktop"):
+                entry = file.read_text(errors="replace").split("\n[", 1)[0]  # the app itself, not its extra actions
+                title = re.search(r"^Name=(.+)$", entry, re.M)
+                if title and not re.search(r"^(NoDisplay|Hidden)=true", entry, re.M):
+                    found.setdefault(title[1].strip().lower(), (title[1].strip(), file.name))
+        title, file = found.get(wanted) or next((found[n] for n in sorted(found, key=len) if wanted and wanted in n.split()), (None, None))
+        if not title:
+            return None
+        before = self.active_window()
+        subprocess.Popen(["gtk-launch", file], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        for _ in range(60):  # up to three seconds
+            if (now := self.active_window()) and now != before:
+                return title
+            time.sleep(0.05)
+        raise RuntimeError(f"{title} was started but isn't in front yet. Take a screenshot.")
+
+    def glance(self) -> bytes | None:
+        small = self.screenshot().convert("L").resize(GLANCE, Image.BOX)
+        look = Image.frombytes("L", GLANCE, small.tobytes().translate(NOT_ZERO))
+        sx, sy = GLANCE[0] / self._monitor["width"], GLANCE[1] / self._monitor["height"]
+        for left, top, right, bottom in self.mascot.areas() if self.mascot else []:
+            # A little extra all around: it moves between its answer and this picture.
+            look.paste(0, (max(0, int(left * sx) - 2), max(0, int(top * sy) - 2), int(right * sx) + 3, int(bottom * sy) + 3))
+        return look.tobytes()
 
     def _send(self, event: int, detail: int = 0, **where: int) -> None:
         xtest.fake_input(self._x, event, detail, **where)
@@ -129,7 +161,7 @@ class X11Backend(Backend):
         self._press(_SCROLL[direction], amount, modifiers, 0.01)
 
     def type_text(self, text: str) -> None:
-        _xdo("type", "--clearmodifiers", "--delay", "12", "--", text)
+        _xdo("type", "--clearmodifiers", "--delay", "4", "--", text)
 
     def key(self, combo: str, repeat: int = 1) -> None:
         _xdo("key", "--clearmodifiers", "--repeat", str(repeat), "--", self._combo(combo))

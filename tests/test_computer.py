@@ -7,7 +7,7 @@ from PIL import Image
 
 from squawl.backends.base import Backend
 from squawl import pace
-from squawl.computer import MAX_LONG_EDGE, MAX_VISUAL_TOKENS, Computer, Stopped, fit_size
+from squawl.computer import MAX_LONG_EDGE, MAX_VISUAL_TOKENS, STILL, Computer, Stopped, fit_size
 
 
 class FakeBackend(Backend):
@@ -78,7 +78,7 @@ def test_click_maps_coordinates_back_to_screen():
 def test_screenshot_is_scaled_png():
     c = Computer(FakeBackend())
     result = c.run("screenshot", {})
-    assert result.content[0]["source"]["media_type"] == "image/png"
+    assert result.content[0]["source"]["media_type"] == "image/jpeg"
 
 
 def test_cursor_position_is_in_view_space():
@@ -137,9 +137,26 @@ def test_typing_goes_back_to_the_window_squawl_was_using():
     c = Computer(b)
     c.home = "terminal"
     c.run("left_click", {"coordinate": [10, 10]})
+    time.sleep(0.2)
     b.focused = "terminal"  # you clicked the terminal to type
     c.run("type", {"text": "hello"})
     assert b.calls[-2:] == [("activate", "editor"), ("type", "hello")]
+    b.focused = "editor"
+    c.run("left_click", {"coordinate": [10, 10]})
+    b.focused = "terminal"  # this time right after its click
+    c.run("type", {"text": "again"})
+    assert b.calls[-2:] == [("activate", "editor"), ("type", "again")]
+
+
+def test_a_click_does_not_hold_up_the_next_step():
+    c = Computer(SharedBackend())
+    c.home, c.gap = "terminal", 0
+    start = time.monotonic()
+    c.run("left_click", {"coordinate": [10, 10]})
+    c.run("screenshot", {})
+    assert time.monotonic() - start < 0.09
+    c.run("type", {"text": "hi"})  # typing needs to know where, so it waits for that
+    assert c.work == "editor"
 
 
 def test_typing_stays_put_when_you_did_not_take_focus():
@@ -248,3 +265,71 @@ def test_timings_split_the_model_you_and_the_action():
     c.run("key", {"text": "a"})
     name, model, you, action = seen[0]
     assert name == "key" and model >= 0.05 and you >= 0.1 and action < 0.1
+
+
+# ---- waits end early, once the screen has settled ----
+BLANK, FULL = bytes([10]) * 5760, bytes([200]) * 5760
+
+
+def waited(looks, duration=2.0, before=BLANK):
+    """How long a wait takes when the screen looks like `looks(seconds since the wait began)`."""
+    backend = FakeBackend()
+    computer = Computer(backend)
+    computer._before = before
+    start = time.monotonic()
+    backend.glance = lambda: looks(time.monotonic() - start)
+    assert not computer.run("wait", {"duration": duration}).is_error
+    return time.monotonic() - start
+
+
+def test_a_wait_ends_when_the_screen_has_settled():
+    assert 0.2 + STILL <= waited(lambda t: FULL if t > 0.2 else BLANK) < 0.7 + STILL
+
+
+def test_a_wait_lasts_when_nothing_happens():
+    assert waited(lambda t: BLANK, 0.8) >= 0.8
+
+
+def test_a_wait_lasts_while_the_screen_keeps_moving():
+    assert waited(lambda t: bytes([1 + int(t * 1000) % 250]) * 5760, 0.8) >= 0.8
+
+
+def test_a_blinking_cursor_is_not_a_change():
+    blink = lambda t: (bytes([99, 99]) if int(t * 4) % 2 else BLANK[:2]) + BLANK[2:]  # noqa: E731
+    assert waited(blink, 0.8) >= 0.8  # nothing else happened, so the wait lasts
+    assert waited(lambda t: blink(t)[:2] + FULL[2:]) < 1.0  # and it doesn't stop a real change from settling
+
+
+def test_long_waits_are_on_purpose(monkeypatch):
+    import squawl.computer
+
+    monkeypatch.setattr(squawl.computer, "SHORT_WAIT", 0.5)
+    assert waited(lambda t: FULL, 0.9) >= 0.9
+
+
+def test_a_wait_without_glances_lasts():
+    assert waited(lambda t: None, 0.6) >= 0.6
+
+
+def test_stop_ends_a_wait():
+    backend = FakeBackend()
+    computer = Computer(backend)
+    computer._before, backend.glance = BLANK, lambda: BLANK
+    threading.Timer(0.2, computer.stop_event.set).start()
+    start = time.monotonic()
+    with pytest.raises(Stopped):
+        computer.run("wait", {"duration": 3})
+    assert time.monotonic() - start < 1
+
+
+def test_opening_an_app_asks_first():
+    asked, backend = [], FakeBackend()
+    backend.open_app = lambda name: "Notes"
+    computer = Computer(backend, confirm=lambda name, args: asked.append((name, args)) or True)
+    assert computer.run("open_app", {"name": "notes"}).content[0]["text"] == "Notes is in front."
+    assert asked == [("open_app", {"name": "notes"})]
+
+
+def test_opening_apps_is_optional_for_a_backend():
+    result = Computer(FakeBackend()).run("open_app", {"name": "Notes"})
+    assert result.is_error and "Use the screen" in result.content[0]["text"]

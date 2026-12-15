@@ -29,6 +29,14 @@ class Presence:
     def device(self, kind: str) -> None:
         """The kind of device Squawl is working on (sets its shape)."""
 
+    def window(self) -> int | None:
+        """The system's number for the window Squawl is drawn in, if there is one."""
+        return None
+
+    def areas(self) -> list[tuple[int, int, int, int]]:
+        """Where on the screen it's drawing, in pixels: left, top, right, bottom. May lag a moment."""
+        return []
+
     @contextmanager
     def hidden(self) -> Iterator[None]:
         """Hide Squawl while a screenshot is taken."""

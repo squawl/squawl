@@ -5,15 +5,16 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any, Callable
 
 import anthropic
 
-from ..computer import Computer, Stopped
+from ..computer import READ_ONLY, Computer, Stopped
 from ..voice.say import split
-from .common import TOOL_NAMES, TOOLS, count, system_prompt
+from .common import DEFAULT_MODELS, TOOL_NAMES, TOOLS, count, system_prompt
 
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = DEFAULT_MODELS["anthropic"]
 
 BETAS = [
     "server-side-fallback-2026-07-01",  # retry on a fallback model if a request is declined
@@ -42,6 +43,7 @@ class ClaudeAgent:
         self.messages.append({"role": "user", "content": task})
         self.last_text = ""
         try:
+            self._look()
             self._loop()
         except Stopped:
             # Keep the history valid: answer any tool calls left open, then note the stop.
@@ -49,6 +51,14 @@ class ClaudeAgent:
             self.last_text = "Okay, I stopped."
             self.on_text(self.last_text)
         return self.last_text
+
+    def _look(self) -> None:
+        """Every task starts with a screenshot, so take it before asking. That saves a round trip.
+        It goes in as the answer to a screenshot call, not as part of the user's message: only their
+        own words may give orders, and a web page in the picture could try to."""
+        call = {"type": "tool_use", "id": f"toolu_look{len(self.messages)}", "name": "screenshot", "toolset_name": "computer", "input": {}}
+        seen = self._run_tool(SimpleNamespace(**call))
+        self.messages += [{"role": "assistant", "content": [call]}, {"role": "user", "content": [seen]}]
 
     def _say(self, text: str) -> None:
         self.last_text = text
@@ -79,7 +89,8 @@ class ClaudeAgent:
             with self.client.beta.messages.stream(
                 model=self.model,
                 max_tokens=64000,
-                system=system_prompt(self.spoken),
+                # Its own mark, so the next task can reuse the tools and instructions too.
+                system=[{"type": "text", "text": system_prompt(self.spoken, self.computer.backend.system), "cache_control": {"type": "ephemeral"}}],
                 tools=[{"type": "computer_toolset_20260801"}, *TOOLS],
                 thinking={"type": "adaptive", "display": "updates"},
                 output_config={"effort": self.effort},
@@ -109,10 +120,15 @@ class ClaudeAgent:
                 self._say("I stopped: the response hit the token limit.")
                 return
 
-            tool_results = []
+            tool_results: list[dict[str, Any]] = []
+            failed = False
             for block in response.content:
                 if block.type == "tool_use":
-                    tool_results.append(self._run_tool(block))
+                    # The steps after a failed one were planned for a screen that isn't there.
+                    skip = failed and block.name not in READ_ONLY
+                    tool_results.append(self._result(block, [{"type": "text", "text": "Skipped, because a step before it didn't work."}], is_error=True)
+                                        if skip else self._run_tool(block))
+                    failed = failed or bool(tool_results[-1].get("is_error"))
             if not tool_results:
                 return  # end_turn: the task is finished or Squawl is asking a question
 

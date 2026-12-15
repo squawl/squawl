@@ -17,9 +17,9 @@ import openai
 
 from ..computer import Computer, Stopped
 from ..voice.say import split
-from .common import TOOL_NAMES, TOOLS, count, system_prompt
+from .common import DEFAULT_MODELS, TOOL_NAMES, TOOLS, count, system_prompt
 
-DEFAULT_MODEL = "gpt-6.2-sol"
+DEFAULT_MODEL = DEFAULT_MODELS["openai"]
 
 # OpenAI key names -> X keysym names used by the backends.
 _KEYS = {
@@ -138,7 +138,7 @@ class OpenAIAgent:
         for _ in range(self.max_steps):
             response = self.client.responses.create(
                 model=self.model,
-                instructions=system_prompt(self.spoken),
+                instructions=system_prompt(self.spoken, self.computer.backend.system),
                 tools=[{"type": "computer"}, *_FUNCTIONS],
                 input=next_input,
                 previous_response_id=self.previous_response_id,
@@ -203,11 +203,11 @@ class OpenAIAgent:
                 self.on_progress(result.content[0].get("text", "action failed"))
                 break  # skip the rest of this batch; the screenshot shows where things stand
 
-        shot = self.computer.run("screenshot", {}).content[0]["source"]["data"]
+        shot = self.computer.run("screenshot", {}).content[0]["source"]
         output: dict[str, Any] = {
             "type": "computer_call_output",
             "call_id": call["call_id"],
-            "output": {"type": "computer_screenshot", "image_url": f"data:image/png;base64,{shot}", "detail": "original"},
+            "output": {"type": "computer_screenshot", "image_url": f"data:{shot['media_type']};base64,{shot['data']}", "detail": "original"},
         }
         if checks:
             output["acknowledged_safety_checks"] = [{"id": c["id"], "code": c.get("code"), "message": c.get("message")} for c in checks]

@@ -15,8 +15,13 @@ from abc import ABC, abstractmethod
 from PIL import Image
 
 
+GLANCE = (96, 60)
+NOT_ZERO = bytes([1, *range(1, 256)])  # for bytes.translate
+
+
 class Backend(ABC):
     name: str = "base"
+    system: str = ""  # told to the model, so it uses the right shortcuts
     # What kind of device this backend controls. Squawl's on-screen shape follows it
     # ("computer" -> screen, "phone" -> phone, "home" -> light bulb), so a new
     # device type only needs a backend that sets this.
@@ -25,6 +30,9 @@ class Backend(ABC):
     # miss shorter ones. Squawl lowers it when it clicks many points quickly.
     press_seconds: float = 0.01
 
+    # Squawl itself (a Presence), if it's drawn on this screen.
+    mascot = None
+
     @abstractmethod
     def screen_size(self) -> tuple[int, int]:
         """Return (width, height) of the controlled screen in pixels."""
@@ -32,6 +40,17 @@ class Backend(ABC):
     @abstractmethod
     def screenshot(self) -> Image.Image:
         """Capture the full screen at native resolution."""
+
+    def open_app(self, name: str) -> str | None:
+        """Open an app, or bring it to the front. Returns its name once it's in front, or None if there
+        isn't one called that."""
+        raise NotImplementedError("Opening apps by name isn't available here. Use the screen.")
+
+    def glance(self) -> bytes | None:
+        """The screen as GLANCE gray pixels, to notice when it changes. 0 means "can't tell", for where
+        Squawl itself is in the way. Taken many times a second, so it has to be quick. None if this
+        device can't."""
+        return None
 
     @abstractmethod
     def move(self, x: int, y: int) -> None: ...

@@ -138,6 +138,7 @@ def _run(args, provider: str, model: str, backend, presence: Presence, home: str
         computer.on_timing = lambda n, model_, you, action: print(
             f"{DIM}  {n}: model {model_:.1f} s, you {you:.1f} s, action {action:.1f} s{RESET}")
     presence.device(backend.kind)
+    backend.mascot = presence if presence.window() else None
     extra = {}
     chat = None  # the Session, once a chat starts: questions are then asked and answered through it
     if provider == "openai":

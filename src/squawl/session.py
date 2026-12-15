@@ -58,6 +58,7 @@ def describe(name: str, args: dict) -> str:
         "left_click": "click there", "double_click": "double-click there", "triple_click": "triple-click there",
         "right_click": "right-click there", "middle_click": "middle-click there",
         "left_click_drag": "drag that", "left_mouse_down": "press the mouse button", "left_mouse_up": "release the mouse button",
+        "open_app": f"open {visible(str(args.get('name') or 'an app'))[:60]}",
         "click_points": f"click {len(args.get('points') or [])} spots",
         "scroll": f"scroll {args.get('scroll_direction', '')}".strip(),
         "type": f"type {words}", "paste_text": f"paste {words}", "key": f"press {text}", "hold_key": f"hold {text}",
