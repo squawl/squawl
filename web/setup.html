@@ -3,6 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Consent first: nothing is stored until the visitor allows it. -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('consent', 'default', {
+    ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+    analytics_storage: 'denied', wait_for_update: 500
+  });
+  try { if (localStorage.getItem('squawl-consent') === 'granted') gtag('consent', 'update', { analytics_storage: 'granted' }); } catch (e) {}
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-WCR4DPPP"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+
 <title>Set up Squawl: keys and settings</title>
 <meta name="description" content="Add an Anthropic or OpenAI key to Squawl, check it works, and see every setting it reads.">
 <link rel="canonical" href="https://squawl.ai/setup.html">
@@ -130,7 +147,7 @@ chmod 600 ~/.config/squawl/env</code></pre>
     <p>The first line Squawl prints names the provider and model, like <code>anthropic: claude-opus-5-5</code>. If you see <code>No API key found</code>, open a new terminal and try again.</p>
   </section>
 
-  <section>
+  <section id="settings">
     <h2>Settings</h2>
     <p>Set these in your shell or in <code>~/.config/squawl/env</code>. All are optional except one key.</p>
     <table>
@@ -170,6 +187,7 @@ chmod 600 ~/.config/squawl/env</code></pre>
       <a href="https://github.com/squawl/squawl">GitHub</a>
       <a href="setup.html">Setup</a>
       <a href="https://github.com/squawl/squawl/tree/main/art">Art &amp; logos</a>
+      <button type="button" class="linkish" id="cookie-settings">Cookies</button>
     </nav>
     <span>MIT licensed</span>
   </div>

@@ -3,6 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Consent first: nothing is stored until the visitor allows it. -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('consent', 'default', {
+    ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+    analytics_storage: 'denied', wait_for_update: 500
+  });
+  try { if (localStorage.getItem('squawl-consent') === 'granted') gtag('consent', 'update', { analytics_storage: 'granted' }); } catch (e) {}
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-WCR4DPPP"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+
 <title>Squawl: the open-source AI agent that uses your devices</title>
 <meta name="description" content="Say “Hey Squawl” or type a task. Squawl sees your screen, then clicks and types to get it done. Open source, voice controlled, works with Anthropic or OpenAI.">
 <link rel="canonical" href="https://squawl.ai/">
@@ -144,6 +161,26 @@
   .road .tag.now { background: var(--blue); color: #fff; }
 
   @media (prefers-reduced-motion: reduce) { #mascot, .shadow { animation: none !important; } }
+  .teaser { position: relative; display: block; width: 100%; max-width: 560px; margin: 0 auto; padding: 0; border: 0;
+    border-radius: var(--radius); overflow: hidden; cursor: pointer; background: #0B0C10; aspect-ratio: 16 / 9;
+    box-shadow: 0 16px 44px rgba(11, 12, 16, .16); transition: transform .25s cubic-bezier(.3,.7,.3,1.3); }
+  .teaser img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .teaser .tint { position: absolute; inset: 0; background: var(--body, #2E9BFF); opacity: .72; transition: opacity .25s; }
+  .teaser .playmark { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; color: #fff; }
+  .teaser .playmark svg { width: 92px; height: 88px; transition: transform .35s cubic-bezier(.3,.7,.3,1.5); filter: drop-shadow(0 6px 14px rgba(11,12,16,.25)); }
+  .teaser .playmark b { font-size: 16px; letter-spacing: .01em; text-shadow: 0 1px 8px rgba(11,12,16,.3); }
+  .teaser:hover { transform: scale(1.02); }
+  .teaser:hover .tint { opacity: .55; }
+  .teaser:hover .playmark svg { transform: translateY(-6px) scale(1.06); }
+  .teaser:focus-visible { outline: 3px solid var(--body, #2E9BFF); outline-offset: 4px; }
+  .lightbox { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 24px;
+    background: rgba(11, 12, 16, .82); backdrop-filter: blur(6px); }
+  .lightbox[hidden] { display: none; }
+  .player { position: relative; width: min(1200px, 100%); border-radius: var(--radius); overflow: hidden; background: #000;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
+  .player video { display: block; width: 100%; height: auto; max-height: calc(100vh - 48px); }
+  .player .close { position: absolute; top: 12px; right: 12px; width: 40px; height: 40px; border-radius: 50%; border: 0;
+    background: rgba(255,255,255,.9); color: #0B0C10; font-size: 26px; line-height: 1; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -172,7 +209,7 @@
       <p class="lead">An open-source AI agent with one big eye. Say what you need or type it. Squawl sees your screen and does the clicking.</p>
       <div class="ctas">
         <a class="btn primary" href="#install">Get started</a>
-        <a class="btn ghost" href="#how">How it works</a>
+        <a class="btn ghost" href="#demo">Watch the demo</a>
       </div>
     </div>
     <div class="stage" aria-hidden="true">
@@ -195,6 +232,30 @@
     </div>
   </div>
 </header>
+
+<section id="demo">
+  <div class="wrap center">
+    <h2>See it work</h2>
+    <p class="sub">One request, out loud. Squawl opens a paint app, draws a landscape and saves it. Real time, not sped up.</p>
+    <button type="button" class="teaser" id="teaser" aria-label="Play the demo, 2 minutes">
+      <img src="media/demo-poster.jpg" alt="" width="1920" height="1080" loading="lazy">
+      <span class="tint"></span>
+      <span class="playmark">
+        <svg viewBox="20 28 200 190" aria-hidden="true"><path d="M120 34 C180 34 214 76 214 130 C214 184 178 212 120 212 C62 212 26 184 26 130 C26 76 60 34 120 34Z" fill="#fff"/><ellipse cx="120" cy="118" rx="34" ry="46" fill="#0B0C10"/><path d="M108 98 L108 138 L140 118 Z" fill="#fff"/></svg>
+        <b>Watch the demo · 2 min</b>
+      </span>
+    </button>
+  </div>
+  <div class="lightbox" id="lightbox" hidden>
+    <div class="player">
+      <video controls playsinline preload="none" width="1920" height="1080" poster="media/demo-poster.jpg">
+        <source src="media/demo.mp4" type="video/mp4">
+        <a href="media/demo.mp4">Watch the demo (MP4, 2 minutes)</a>
+      </video>
+      <button type="button" class="close" aria-label="Close the video">&times;</button>
+    </div>
+  </div>
+</section>
 
 <section id="how">
   <div class="wrap center">
@@ -318,6 +379,7 @@ squawl --voice</code></pre>
       <a href="https://github.com/squawl/squawl">GitHub</a>
       <a href="setup.html">Setup</a>
       <a href="https://github.com/squawl/squawl/tree/main/art">Art &amp; logos</a>
+      <button type="button" class="linkish" id="cookie-settings">Cookies</button>
     </nav>
     <span>MIT licensed</span>
   </div>
@@ -392,5 +454,39 @@ update();
 
 </script>
 <script src="site.js"></script>
+
+<script>
+// The demo: a small blue card that grows into a big player when tapped or clicked.
+(() => {
+  const teaser = document.getElementById("teaser"), box = document.getElementById("lightbox");
+  const player = box.querySelector(".player"), video = box.querySelector("video");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function fromCard() {
+    const a = teaser.getBoundingClientRect(), b = player.getBoundingClientRect();
+    return `translate(${a.left - b.left + (a.width - b.width) / 2}px, ${a.top - b.top + (a.height - b.height) / 2}px) scale(${a.width / b.width})`;
+  }
+  function open() {
+    box.hidden = false;
+    document.body.style.overflow = "hidden";
+    if (!still) {
+      player.animate([{ transform: fromCard(), borderRadius: "40px" }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" });
+      box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
+    }
+    video.play().catch(() => {});
+    box.querySelector(".close").focus({ preventScroll: true });
+  }
+  function close() {
+    video.pause();
+    const done = () => { box.hidden = true; document.body.style.overflow = ""; teaser.focus({ preventScroll: true }); };
+    if (still) return done();
+    player.animate([{ transform: "none" }, { transform: fromCard() }], { duration: 320, easing: "cubic-bezier(.4,0,.6,1)" });
+    box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320 }).onfinish = done;
+  }
+  teaser.addEventListener("click", open);
+  box.querySelector(".close").addEventListener("click", close);
+  box.addEventListener("click", (e) => { if (e.target === box) close(); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !box.hidden) close(); });
+})();
+</script>
 </body>
 </html>

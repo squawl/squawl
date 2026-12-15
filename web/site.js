@@ -85,4 +85,29 @@ document.querySelectorAll("pre").forEach((pre) => {
         { duration: 450, easing: "cubic-bezier(.3,.7,.4,1)" }));
     }
   }
+
+  // Cookie consent for Google Analytics. Nothing is stored until the visitor allows it,
+  // and "Cookies" in the footer brings the choice back.
+  const KEY = "squawl-consent";
+  const consent = (value) => window.gtag && window.gtag("consent", "update", { analytics_storage: value });
+  function remember(value) {
+    try { localStorage.setItem(KEY, value); localStorage.setItem(KEY + "-at", new Date().toISOString()); } catch (e) {}
+  }
+  function banner() {
+    if (document.querySelector(".consent")) return;
+    const box = document.createElement("div");
+    box.className = "consent"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Cookies");
+    box.innerHTML = '<p>We use Google Analytics cookies to count visits and see which pages help. ' +
+      'Nothing is stored unless you allow it. <a href="https://policies.google.com/technologies/partner-sites" ' +
+      'target="_blank" rel="noopener">How Google uses this data</a></p>' +
+      '<div class="row"><button type="button" class="yes">Allow</button><button type="button" class="no">No thanks</button></div>';
+    box.querySelector(".yes").onclick = () => { remember("granted"); consent("granted"); box.remove(); };
+    box.querySelector(".no").onclick = () => { remember("denied"); consent("denied"); box.remove(); };
+    document.body.append(box);
+  }
+  let choice = null;
+  try { choice = localStorage.getItem(KEY); } catch (e) {}
+  if (!choice) banner();
+  const settings = document.getElementById("cookie-settings");
+  if (settings) settings.addEventListener("click", banner);
 })();
