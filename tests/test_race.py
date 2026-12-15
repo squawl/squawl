@@ -135,8 +135,9 @@ def test_handing_over_starts_the_clock_after_sending(tmp_path, monkeypatch):
     monkeypatch.setattr(race.sys.stdin, "isatty", lambda: False, raising=False)
 
     class Hands:
-        SETTLE = 1
+        SETTLE = 8
         sent, stopped = [], 0
+        pressed: list = []
 
         def __init__(self, undo):
             self.undo = undo
@@ -147,10 +148,20 @@ def test_handing_over_starts_the_clock_after_sending(tmp_path, monkeypatch):
             if self.undo:
                 threading.Timer(1.6, lambda: race.Pages.web.update(answer=["1987", "1979"])).start()
 
+        def busy(self):
+            return self.undo
+
+        def cheer(self, seconds):
+            self.cheered = seconds
+
+        def key(self):
+            return "h" if not self.pressed and not self.pressed.append("h") else ""
+
         def stop(self):
             type(self).stopped += 1
 
-    good = race.attempt(TASK["question"], "skydive", tmp_path / "Race", 6, [], tmp_path / "log", Hands(undo=False))
-    assert good["solved"] and 0.5 <= good["seconds"] <= 2 and Hands.sent == [TASK["question"].say] and Hands.stopped == 1
+    good = race.attempt(TASK["question"], "skydive", tmp_path / "Race", 20, [], tmp_path / "log", Hands(undo=False))
+    assert good["finished"] < 7  # moved on once it was quiet, instead of waiting it out
+    assert good["helped"] == 1 and good["solved"] and 0.5 <= good["seconds"] <= 2 and Hands.sent == [TASK["question"].say] and Hands.stopped == 1
     undone = race.attempt(TASK["question"], "skydive", tmp_path / "Race", 6, [], tmp_path / "log", Hands(undo=True))
     assert not undone["solved"] and undone["seconds"] is None

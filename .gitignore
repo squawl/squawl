@@ -234,3 +234,6 @@ _site/
 
 # What agents said during the race
 race/logs/
+
+# Copies of what the race printed
+race/logs-*.txt
