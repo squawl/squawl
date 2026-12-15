@@ -40,7 +40,7 @@ YOUR_TURN = 1.0
 # Waits up to this long end early, once the screen has changed and then held still for STILL seconds.
 # Longer ones are on purpose.
 SHORT_WAIT = 3.0
-STILL = 0.25
+STILL = 0.15
 # Before the first click after a screenshot, Squawl compares the spot with what the model saw. FINE is the
 # size of those two pictures, and AROUND how far from the spot to look, in their pixels.
 FINE = (392, 254)
