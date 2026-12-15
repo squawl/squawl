@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Consent first: nothing is stored until the visitor allows it. -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('consent', 'default', {
+    ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+    analytics_storage: 'denied', wait_for_update: 500
+  });
+  try { if (localStorage.getItem('squawl-consent') === 'granted') gtag('consent', 'update', { analytics_storage: 'granted' }); } catch (e) {}
+</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-WCR4DPPP"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+
+<title>Squawl vs OpenAI Skydive</title>
+<meta name="description" content="Squawl and OpenAI Skydive both use your computer for you. See how they differ on platforms, price, privacy, speed and control.">
+<link rel="canonical" href="https://squawl.ai/compare.html">
+<meta property="og:title" content="Squawl vs OpenAI Skydive">
+<meta property="og:description" content="Platforms, price, privacy, speed and control, side by side.">
+<meta property="og:image" content="https://squawl.ai/og.png">
+<meta property="og:url" content="https://squawl.ai/compare.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2E9BFF">
+<meta name="color-scheme" content="light dark">
+<script>try { const t = localStorage.getItem("squawl-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="stylesheet" href="site.css">
+<style>
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 24px; }
+  h1 { font-size: clamp(38px, 6vw, 58px); line-height: 1.05; letter-spacing: -0.035em; margin: 0 0 14px; font-weight: 800; }
+  .lead { font-size: 20px; color: var(--muted); margin: 0; max-width: 60ch; }
+  main section { padding: 52px 0 0; }
+  main h2 { font-size: 30px; margin-bottom: 12px; }
+  p, li { color: var(--muted); } li strong { color: var(--text); }
+  ul.plain { padding-left: 20px; margin: 0; } ul.plain li { margin: 8px 0; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+  code { font-size: .92em; background: var(--tile); color: var(--text); padding: 2px 7px; border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 40px; font-size: 16px; }
+  th, td { text-align: left; padding: 14px 20px 14px 0; border-bottom: 2px solid var(--tile); vertical-align: top; }
+  thead th { font-size: 20px; } tbody th, thead td { width: 20%; } tbody td { width: 40%; color: var(--muted); }
+  .hint { font-size: 15px; }
+  main a:not(.btn) { color: inherit; text-decoration: underline; }
+  @media (max-width: 640px) {
+    .two { grid-template-columns: 1fr; gap: 36px; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tr, tbody th, td { display: block; width: auto; }
+    tr { border-bottom: 2px solid var(--tile); padding: 16px 0; }
+    tbody th, td { border: 0; padding: 2px 0; }
+    td::before { content: attr(data-who) ": "; color: var(--text); font-weight: 700; }
+  }
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="Squawl home"><picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/logo/wordmark-on-dark.svg"><img src="../art/squawl/logo/wordmark.svg" alt="Squawl" width="95" height="30"></picture></a>
+    <ul>
+      <li class="hide-sm"><a href="./#how">How it works</a></li>
+      <li class="hide-sm"><a href="./#yours">Make it yours</a></li>
+      <li class="hide-sm"><a href="setup.html">Setup</a></li>
+      <li><button class="theme" id="theme" type="button" aria-label="Dark mode" aria-pressed="false">
+        <svg viewBox="20 28 200 190" aria-hidden="true"><path d="M120 34 C180 34 214 76 214 130 C214 184 178 212 120 212 C62 212 26 184 26 130 C26 76 60 34 120 34Z" fill="#2E9BFF"/>
+          <g class="awake"><ellipse cx="120" cy="118" rx="32.5" ry="45.5" fill="#0B0C10"/><circle cx="109.6" cy="99.8" r="13.7" fill="#E3E7EE"/></g>
+          <path class="sleepy" d="M86 126 Q120 146 154 126" fill="none" stroke="#0B0C10" stroke-width="16" stroke-linecap="round"/></svg>
+      </button></li>
+      <li><a class="btn primary" href="https://github.com/squawl/squawl">GitHub<span class="stars" id="stars" hidden></span></a></li>
+    </ul>
+  </div>
+</nav>
+
+<main>
+  <h1>Squawl and Skydive</h1>
+  <p class="lead">Both use your computer for you, by voice or text. Squawl is open and runs on Linux. Skydive is OpenAI's, built into ChatGPT for Mac.</p>
+
+  <table>
+    <thead><tr><td></td><th scope="col">Squawl</th><th scope="col">Skydive</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">Runs on</th><td data-who="Squawl">Linux (X11). macOS, Windows and Wayland are planned.</td><td data-who="Skydive">macOS. Windows is coming.</td></tr>
+    <tr><th scope="row">Who can use it</th><td data-who="Squawl">Anyone with an Anthropic or OpenAI key.</td><td data-who="Skydive">ChatGPT Pro outside the EEA, UK and Switzerland, and Business Premium everywhere.</td></tr>
+    <tr><th scope="row">Price</th><td data-who="Squawl">Free. You pay your provider for what you use.</td><td data-who="Skydive">Part of those plans. Pro starts at $100 a month.</td></tr>
+    <tr><th scope="row">Weekly limit</th><td data-who="Squawl">None from Squawl.</td><td data-who="Skydive">About 5 hours on the $100 plan, 25 on the $500 plan.</td></tr>
+    <tr><th scope="row">Models</th><td data-who="Squawl">Anthropic or OpenAI, and you can add others.</td><td data-who="Skydive">OpenAI.</td></tr>
+    <tr><th scope="row">Source code</th><td data-who="Squawl">Open, MIT licensed.</td><td data-who="Skydive">Not published.</td></tr>
+    <tr><th scope="row">How it sees</th><td data-who="Squawl">A screenshot when it needs one.</td><td data-who="Skydive">Live video of the whole screen.</td></tr>
+    <tr><th scope="row">Speed</th><td data-who="Squawl">No published benchmark yet.</td><td data-who="Skydive">About 2 minutes a task on OSWorld 2.1, by OpenAI's own test.</td></tr>
+    <tr><th scope="row">Your voice</th><td data-who="Squawl">Turned into text on your device. The audio never leaves it.</td><td data-who="Skydive">Streamed to the model. OpenAI says it isn't stored.</td></tr>
+    <tr><th scope="row">Your screen</th><td data-who="Squawl">Screenshots go to your provider under its API terms.</td><td data-who="Skydive">OpenAI says video isn't stored. It may keep a text summary if a safety check flags something.</td></tr>
+    <tr><th scope="row">Asking first</th><td data-who="Squawl">Before every action, until you say “keep going”.</td><td data-who="Skydive">Before certain actions, like sending a message or deleting files.</td></tr>
+    <tr><th scope="row">Pace</th><td data-who="Squawl"><code>calm</code>, <code>normal</code>, <code>fast</code>, or your own limit in clicks per second.</td><td data-who="Skydive">Adjustable mouse speed. A faster tier on the $500 plan.</td></tr>
+    <tr><th scope="row">Taking over</th><td data-who="Squawl">It pauses while you use the mouse or keyboard.</td><td data-who="Skydive">Moving the mouse gives you control.</td></tr>
+    <tr><th scope="row">Make it yours</th><td data-who="Squawl">Any name and color.</td><td data-who="Skydive">Overlay text and colors.</td></tr>
+    </tbody>
+  </table>
+
+  <section class="two">
+    <div>
+      <h2>Pick Squawl if</h2>
+      <ul class="plain">
+        <li>You're on Linux.</li>
+        <li>You want to read and change the code.</li>
+        <li>You want to choose the model, or pay only for what you use.</li>
+        <li>You want it to ask before it acts.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Pick Skydive if</h2>
+      <ul class="plain">
+        <li>You're on a Mac and already pay for ChatGPT Pro.</li>
+        <li>Speed matters most. It watches live video, Squawl takes screenshots.</li>
+        <li>You'd rather not set up a key.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <p><a class="btn primary" href="./#install">Get Squawl</a></p>
+    <p class="hint">Checked December 15, 2026, the day after Skydive launched. Skydive details come from <a href="https://openai.com/index/meet-skydive/">OpenAI's announcement</a> and <a href="https://techcrunch.com/2026/12/14/openais-skydive-offers-high-speed-voice-controlled-computer-use/">TechCrunch</a>. We haven't tested it ourselves. Something wrong or out of date? <a href="https://github.com/squawl/squawl/issues">Tell us</a>. Squawl isn't affiliated with OpenAI.</p>
+  </section>
+</main>
+
+<footer id="footer">
+  <div class="wrap">
+    <button class="peek" id="peek" type="button" aria-label="Squawl says bye">
+      <svg viewBox="20 28 200 190" aria-hidden="true"><path class="body" d="M120 34 C180 34 214 76 214 130 C214 184 178 212 120 212 C62 212 26 184 26 130 C26 76 60 34 120 34Z"/><g class="pupil"><ellipse cx="120" cy="118" rx="32.5" ry="45.5" fill="#0B0C10"/><circle cx="109.6" cy="99.8" r="13.7" fill="#E3E7EE"/><circle cx="128" cy="131" r="5.5" fill="#E3E7EE"/></g></svg>
+    </button>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/logo/wordmark-on-dark.svg"><img src="../art/squawl/logo/wordmark.svg" alt="Squawl" width="95" height="30"></picture>
+    <nav aria-label="Footer">
+      <a href="https://github.com/squawl/squawl">GitHub</a>
+      <a href="setup.html">Setup</a>
+      <a href="compare.html">Compare</a>
+      <a href="https://github.com/squawl/squawl/tree/main/art">Art &amp; logos</a>
+      <button type="button" class="linkish" id="cookie-settings">Cookies</button>
+    </nav>
+    <span>MIT licensed</span>
+  </div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>
