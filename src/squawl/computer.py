@@ -30,6 +30,10 @@ MAX_VISUAL_TOKENS = 4784
 READ_ONLY = {"screenshot", "zoom", "cursor_position", "wait"}
 # Calls that change nothing; no need to ask either.
 HARMLESS = READ_ONLY | {"mouse_move"}
+KEYBOARD = {"type", "key", "hold_key"}
+CLICKS = {"left_click", "right_click", "middle_click", "double_click", "triple_click", "left_click_drag"}
+# Squawl holds its next action until you've left the keyboard and mouse alone this long.
+YOUR_TURN = 1.0
 
 
 def fit_size(width: int, height: int, max_long_edge: int = MAX_LONG_EDGE) -> tuple[int, int]:
@@ -93,6 +97,35 @@ class Computer:
         coord = a.get("coordinate") or a.get("start_coordinate")
         return self._to_screen(coord) if coord else None
 
+    # ---- sharing the device with a person ---------------------------------------------------------
+    # home: where you type to Squawl (the terminal it started in). work: the window Squawl
+    # last clicked. If you click home to type while Squawl works, it waits until you pause,
+    # then puts its own window back in front before pressing keys.
+    home: str | None = None
+    work: str | None = None
+    _last_input = 0.0
+
+    def _you_are_busy(self) -> bool:
+        idle = self.backend.idle_seconds()
+        if idle is None:
+            return False
+        # Squawl's own input resets the idle clock too, so only count input since then.
+        return idle < YOUR_TURN and idle + 0.25 < time.monotonic() - self._last_input
+
+    def _wait_for_you(self) -> None:
+        told = False
+        while self._you_are_busy() and not self.stop_event.is_set():
+            if not told:
+                self.presence.progress("Waiting for you to finish")
+                told = True
+            time.sleep(0.2)
+        if self.stop_event.is_set():
+            raise Stopped()
+
+    def _back_to_work(self) -> None:
+        if self.home and self.work and self.work != self.home and self.backend.active_window() == self.home:
+            self.backend.activate(self.work)
+
     def run(self, name: str, args: dict[str, Any]) -> ActionResult:
         if self.stop_event.is_set():
             raise Stopped()
@@ -100,11 +133,24 @@ class Computer:
             self.presence.action(name, self._target(args))
         if self.confirm and name not in HARMLESS and not self.confirm(name, args):
             return ActionResult([{"type": "text", "text": "The user declined this action."}], is_error=True)
+        if name in READ_ONLY:
+            return self._try(name, args)
+        self._wait_for_you()
+        if name in KEYBOARD:
+            self._back_to_work()
+        try:
+            return self._try(name, args)
+        finally:
+            self._last_input = time.monotonic()
+            if name in CLICKS:
+                time.sleep(0.1)  # let the window manager move focus first
+                self.work = self.backend.active_window()
+
+    def _try(self, name: str, args: dict[str, Any]) -> ActionResult:
         try:
             return self._run(name, args)
         except Exception as exc:  # report failures to the model instead of crashing the loop
             return ActionResult([{"type": "text", "text": f"{type(exc).__name__}: {exc}"}], is_error=True)
-
     def _run(self, name: str, a: dict[str, Any]) -> ActionResult:
         b = self.backend
         ok = ActionResult([{"type": "text", "text": "OK"}])

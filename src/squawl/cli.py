@@ -19,6 +19,7 @@ from .computer import Computer
 from .presence import Presence
 from .providers import PROVIDERS, create_agent, create_judge, default_model, detect_provider
 from .session import Session, parse_answer
+from .voice.addressed import STOP
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
 
@@ -97,8 +98,11 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
     computer = Computer(backend, confirm=None if args.auto else confirm, presence=presence)
     presence.device(backend.kind)
     extra = {}
+    chat = None  # the Session, once a chat starts: questions are then asked and answered through it
     if provider == "openai":
         def approve(message: str) -> bool:
+            if chat:
+                return chat.ask_user(f"Safety check: {message} Continue?")
             presence.state("asking", message)
             backend.save_focus()
             ok = input(f"{BOLD}Safety check:{RESET} {message}\nContinue? [y/N] ").strip().lower() in ("y", "yes")
@@ -140,8 +144,13 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
 
     session = Session(agent, computer, presence, speaker=speaker, listener=listener, judge=judge,
                       log=lambda t: print(f"{DIM}{t}{RESET}"))
-    if listener and not args.auto:
-        computer.confirm = session.confirm  # ask out loud; answer by voice or by typing
+    if not args.task:
+        # A chat runs tasks in the background, so you can type or talk while Squawl works.
+        # Its questions are answered the same way, and you type in this window.
+        chat = session
+        computer.home = backend.active_window()
+        if not args.auto:
+            computer.confirm = session.confirm
 
     def talk_key() -> None:
         listener.push_to_talk()
@@ -222,14 +231,12 @@ def _typed(session: Session, background: bool) -> int:
             return 0
         if not text:
             continue
-        if session.busy.is_set():
-            if not session.while_busy(text):
-                print(f"({name()} is busy. Say \"ask me\" or \"keep going\", or press the stop key to cancel)")
-            continue
-        if background:
-            threading.Thread(target=session.ask, args=(text,), daemon=True).start()
+        if session.busy.is_set() and STOP.match(text):
+            session.stop()
+        elif session.busy.is_set():
+            session.while_busy(text) or session.later(text)
         else:
-            session.ask(text)
+            threading.Thread(target=session.ask, args=(text,), daemon=True).start()
 
 
 if __name__ == "__main__":

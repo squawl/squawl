@@ -63,11 +63,22 @@ class Backend(ABC):
     @abstractmethod
     def key_up(self, combo: str) -> None: ...
 
-    # Optional hooks. Asking the user to confirm an action in the terminal moves
-    # keyboard focus to the terminal, so backends that can should remember the
-    # focused window before the prompt and restore it after.
+    # Optional hooks for sharing the device with a person. The defaults do nothing,
+    # so a backend only implements what its platform can do.
+    def active_window(self) -> str | None:
+        """An id for the window that has keyboard focus."""
+        return None
+
+    def activate(self, window: str) -> None:
+        """Give a window keyboard focus."""
+
+    def idle_seconds(self) -> float | None:
+        """Seconds since the last keyboard or mouse input, if the platform can tell."""
+        return None
+
     def save_focus(self) -> None:
-        pass
+        self._saved_focus = self.active_window()
 
     def restore_focus(self) -> None:
-        pass
+        if getattr(self, "_saved_focus", None):
+            self.activate(self._saved_focus)

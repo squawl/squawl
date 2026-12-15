@@ -330,3 +330,26 @@ def test_keep_going_and_ask_me_mid_task(monkeypatch):
     assert s.confirm("type", {"text": "hi"}) is True
     s.hear("Squawl, ask me first")
     assert s.trust_task is False
+
+
+def test_requests_made_while_busy_run_next():
+    s, agent, rec = make(delay=0.2)
+    s.reply = lambda text: None  # skip the speech bubble pause
+    s.hear("Hey Squawl, open the browser")
+    time.sleep(0.05)
+    s.hear("Hey Squawl, then check my email")
+    assert s.queued == ["then check my email"]
+    for _ in range(100):
+        if len(agent.asked) == 2 and not s.busy.is_set():
+            break
+        time.sleep(0.02)
+    assert agent.asked == ["open the browser", "then check my email"]
+
+
+def test_stop_drops_the_queue():
+    s, agent, rec = make(delay=0.2)
+    s.hear("Hey Squawl, open the browser")
+    time.sleep(0.05)
+    s.hear("Hey Squawl, then check my email")
+    s.stop()
+    assert s.queued == []

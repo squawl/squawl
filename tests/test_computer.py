@@ -104,3 +104,68 @@ def test_backend_errors_become_tool_errors():
 
     result = Computer(Broken()).run("type", {"text": "x"})
     assert result.is_error and "no keyboard" in result.content[0]["text"]
+
+
+class SharedBackend(FakeBackend):
+    """A desktop someone else is using too: a focused window and an idle clock."""
+
+    def __init__(self):
+        super().__init__()
+        self.focused, self.idle = "terminal", 5.0
+
+    def active_window(self):
+        return self.focused
+
+    def activate(self, window):
+        self.calls.append(("activate", window))
+        self.focused = window
+
+    def idle_seconds(self):
+        return self.idle
+
+    def click(self, button, count=1, modifiers=None):
+        super().click(button, count, modifiers)
+        self.focused = "editor"
+
+
+def test_typing_goes_back_to_the_window_squawl_was_using():
+    b = SharedBackend()
+    c = Computer(b)
+    c.home = "terminal"
+    c.run("left_click", {"coordinate": [10, 10]})
+    b.focused = "terminal"  # you clicked the terminal to type
+    c.run("type", {"text": "hello"})
+    assert b.calls[-2:] == [("activate", "editor"), ("type", "hello")]
+
+
+def test_typing_stays_put_when_you_did_not_take_focus():
+    b = SharedBackend()
+    c = Computer(b)
+    c.home = "terminal"
+    c.run("left_click", {"coordinate": [10, 10]})
+    b.focused = "save dialog"  # Squawl's own action opened a dialog
+    c.run("type", {"text": "notes.txt"})
+    assert ("activate", "editor") not in b.calls
+
+
+def test_squawl_waits_while_you_use_the_keyboard(monkeypatch):
+    b = SharedBackend()
+    c = Computer(b)
+    b.idle = 0.1  # you just pressed a key
+    waits = []
+
+    def sleep(s):
+        waits.append(s)
+        b.idle = 2.0  # then you paused
+
+    monkeypatch.setattr("squawl.computer.time.sleep", sleep)
+    c.run("key", {"text": "ctrl+s"})
+    assert waits and ("key", "ctrl+s", 1) in b.calls
+
+
+def test_squawl_does_not_wait_on_its_own_input():
+    b = SharedBackend()
+    c = Computer(b)
+    c.run("key", {"text": "a"})
+    b.idle = 0.0  # the idle clock just saw Squawl's own key press
+    assert not c._you_are_busy()

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ctypes
 import shutil
 import subprocess
+import time
 
 import mss
 from PIL import Image
@@ -17,12 +19,36 @@ _MODS = {"ctrl": "ctrl", "shift": "shift", "alt": "alt", "super": "super", "cmd"
 
 
 def _xdo(*args: str) -> str:
-    result = subprocess.run(["xdotool", *args], check=True, capture_output=True, text=True)
+    result = subprocess.run(["xdotool", *args], check=True, capture_output=True, text=True, timeout=30)
     return result.stdout
 
 
 def _mod_keys(modifiers: list[str] | None) -> list[str]:
     return [_MODS.get(m.lower(), m) for m in (modifiers or [])]
+
+
+class _IdleInfo(ctypes.Structure):
+    _fields_ = [("window", ctypes.c_ulong), ("state", ctypes.c_int), ("kind", ctypes.c_int),
+                ("til_or_since", ctypes.c_ulong), ("idle", ctypes.c_ulong), ("event_mask", ctypes.c_ulong)]
+
+
+class _Idle:
+    """Time since the last keyboard or mouse input, from the X screensaver extension."""
+
+    def __init__(self) -> None:
+        x11, xss = ctypes.cdll.LoadLibrary("libX11.so.6"), ctypes.cdll.LoadLibrary("libXss.so.1")
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        x11.XDefaultRootWindow.argtypes, x11.XDefaultRootWindow.restype = [ctypes.c_void_p], ctypes.c_ulong
+        xss.XScreenSaverAllocInfo.restype = ctypes.POINTER(_IdleInfo)
+        xss.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(_IdleInfo)]
+        self._display = x11.XOpenDisplay(None)
+        if not self._display:
+            raise OSError("can't open the X display")
+        self._root, self._info, self._query = x11.XDefaultRootWindow(self._display), xss.XScreenSaverAllocInfo(), xss.XScreenSaverQueryInfo
+
+    def seconds(self) -> float:
+        self._query(self._display, self._root, self._info)
+        return self._info.contents.idle / 1000
 
 
 class X11Backend(Backend):
@@ -34,7 +60,10 @@ class X11Backend(Backend):
         self._sct = mss.mss()
         # monitors[0] is the union of all screens; monitors[1] is the primary one.
         self._monitor = self._sct.monitors[1]
-        self._saved_window: str | None = None
+        try:
+            self._idle: _Idle | None = _Idle()
+        except OSError:  # no libXss: Squawl just won't wait for you
+            self._idle = None
 
     def screen_size(self) -> tuple[int, int]:
         return self._monitor["width"], self._monitor["height"]
@@ -74,10 +103,10 @@ class X11Backend(Backend):
         self._with_mods(modifiers, ["click", "--repeat", str(amount), "--delay", "30", _SCROLL[direction]])
 
     def type_text(self, text: str) -> None:
-        _xdo("type", "--delay", "12", "--", text)
+        _xdo("type", "--clearmodifiers", "--delay", "12", "--", text)
 
     def key(self, combo: str, repeat: int = 1) -> None:
-        _xdo("key", "--repeat", str(repeat), "--", self._combo(combo))
+        _xdo("key", "--clearmodifiers", "--repeat", str(repeat), "--", self._combo(combo))
 
     def key_down(self, combo: str) -> None:
         _xdo("keydown", "--", self._combo(combo))
@@ -85,18 +114,27 @@ class X11Backend(Backend):
     def key_up(self, combo: str) -> None:
         _xdo("keyup", "--", self._combo(combo))
 
-    def save_focus(self) -> None:
+    def active_window(self) -> str | None:
         try:
-            self._saved_window = _xdo("getactivewindow").strip() or None
-        except subprocess.CalledProcessError:
-            self._saved_window = None
+            return _xdo("getactivewindow").strip() or None
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            return None
 
-    def restore_focus(self) -> None:
-        if self._saved_window:
-            try:
-                _xdo("windowactivate", "--sync", self._saved_window)
-            except subprocess.CalledProcessError:
-                pass
+    def activate(self, window: str) -> None:
+        # No --sync: it waits forever when the window manager declines. Check for up to a second,
+        # then fall back to plain keyboard focus, which no window manager refuses.
+        try:
+            _xdo("windowactivate", window)
+            for _ in range(20):
+                if self.active_window() == window:
+                    return
+                time.sleep(0.05)
+            _xdo("windowfocus", window)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            pass
+
+    def idle_seconds(self) -> float | None:
+        return self._idle.seconds() if self._idle else None
 
     @staticmethod
     def _combo(combo: str) -> str:

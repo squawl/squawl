@@ -75,6 +75,7 @@ class Session:
         self.awaiting = threading.Event()  # Squawl asked "okay to ...?" and waits for yes/no
         self._answers: queue.Queue[str] = queue.Queue()
         self.trust_task = False  # "keep going": don't ask again until this request is done
+        self.queued: list[str] = []  # requests made while busy, run in order
         self.followup_until = 0.0
         self.last_reply = ""
 
@@ -113,7 +114,15 @@ class Session:
             return reply
         self.last_reply = reply
         self.reply(reply)
+        if self.queued:
+            threading.Thread(target=self.ask, args=(self.queued.pop(0),), daemon=True).start()
         return reply
+
+    def later(self, request: str) -> None:
+        """Run a request after the current one."""
+        self.queued.append(request)
+        self.log(f"Next up: {request}")
+        self.presence.progress(f"Next up: {request}")
 
     def reply(self, text: str) -> None:
         self.presence.state("speaking", text)
@@ -155,7 +164,10 @@ class Session:
         silence for 30 seconds means no). "Keep going" covers the rest of this request."""
         if self.trust_task:
             return True
-        question = f"Okay to {describe(name, args)}?"
+        return self.ask_user(f"Okay to {describe(name, args)}?")
+
+    def ask_user(self, question: str) -> bool:
+        """Ask a yes/no question and wait for a spoken or typed answer."""
         self.log(f"{my_name()} asks: {question}  (yes / no / keep going)")
         while not self._answers.empty():
             self._answers.get_nowait()
@@ -195,6 +207,7 @@ class Session:
                 self.listener.paused.clear()
 
     def stop(self) -> None:
+        self.queued.clear()
         self.computer.stop_event.set()
         if self.speaker:
             self.speaker.stop()
@@ -229,7 +242,7 @@ class Session:
             return
         if self.busy.is_set():
             if not self.while_busy(request):
-                self.presence.state("asking", f"Still on the last thing. Say “{my_name()}, stop” to cancel.")
+                self.later(request)
             return
         if not request:  # just "Hey Squawl"
             self.presence.state("wake")
