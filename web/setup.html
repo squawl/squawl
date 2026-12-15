@@ -57,7 +57,10 @@
   table { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 8px; }
   th, td { text-align: left; padding: 12px 10px 12px 0; border-bottom: 2px solid var(--tile); vertical-align: top; }
   th { color: var(--text); } td { color: var(--muted); } td:first-child { white-space: nowrap; }
-  @media (max-width: 600px) { td:first-child { white-space: normal; word-break: break-all; } }
+  @media (max-width: 600px) {  /* name on one line, what it does below it */
+    tr:has(th) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tr, td { display: block; } tr { border-bottom: 2px solid var(--tile); padding: 12px 0; } td { border: 0; padding: 2px 0; }
+  }
 </style>
 </head>
 <body>

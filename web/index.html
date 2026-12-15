@@ -113,14 +113,26 @@
   @media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
 
   /* Features */
-  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px 36px; }
-  .feature { padding: 4px 6px; }
-  .feature .ico { width: 44px; height: 44px; border-radius: var(--radius-sm); background: var(--tile); color: var(--text); display: grid; place-items: center; margin-bottom: 14px; }
-  .feature .ico svg { width: 24px; height: 24px; }
-  .feature h3 { margin: 0 0 6px; font-size: 19px; }
-  .feature p { margin: 0; color: var(--muted); font-size: 16px; }
-  @media (max-width: 900px) { .features { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 600px) { .features { grid-template-columns: 1fr; } }
+  .panels { display: grid; grid-template-columns: repeat(6, 1fr); gap: 20px; }
+  .panel { grid-column: span 2; position: relative; overflow: hidden; min-height: 410px; padding: 30px 32px; border-radius: 34px; color: #0B0C10; isolation: isolate;
+           transition: transform .4s cubic-bezier(.3, .7, .3, 1.4), border-radius .5s; }
+  .panel.wide { grid-column: span 4; } .panel.half { grid-column: span 3; }
+  .panel:hover { transform: translateY(-5px); border-radius: 46px 34px 52px 38px; }
+  .panel h3 { margin: 0 0 6px; font-size: 25px; line-height: 1.15; letter-spacing: -0.02em; }
+  .panel p { margin: 0; font-size: 17px; max-width: 40ch; }
+  .panel img { position: absolute; z-index: -1; left: 0; bottom: 0; width: 100%; height: 69%; object-fit: cover; object-position: center bottom; }
+  .p-pale { background: #C9E4FF; } .p-silver { background: #E3E7EE; } .p-blue { background: #2E9BFF; } .p-sky { background: #8CC8FF; } .p-black { background: #0B0C10; color: #E3E7EE; } :root.is-dark .p-black { background: #171A21; }
+  @media (max-width: 900px) { .panels { grid-template-columns: 1fr 1fr; } .panel, .panel.half { grid-column: span 1; } .panel.wide { grid-column: span 2; } .panel h3 { font-size: 23px; } }
+  @media (max-width: 640px) { .panels { grid-template-columns: 1fr; gap: 16px; } .panel, .panel.wide, .panel.half { grid-column: auto; min-height: 400px; padding: 26px; } .panel img { height: 62%; } }
+  @media (prefers-reduced-motion: reduce) { .panel { transition: none; } .panel:hover { transform: none; } }
+
+  /* Banner */
+  .banner { position: relative; overflow: hidden; isolation: isolate; background: #C9E4FF; color: #0B0C10; min-height: 520px; padding: 110px 0; margin: 40px 0; border-radius: 50% / 34px; }
+  .banner img { position: absolute; z-index: -1; left: 0; bottom: 0; width: 100%; height: 100%; object-fit: cover; object-position: 70% bottom; }
+  .banner h2 { font-size: clamp(42px, 6.4vw, 76px); letter-spacing: -0.04em; margin-bottom: 14px; }
+  .banner p { font-size: 20px; max-width: 26ch; margin: 0 0 28px; }
+  .banner .btn.primary { background: #0B0C10; color: #fff; } .banner .btn.ghost { background: #fff; color: #0B0C10; box-shadow: none; }
+  @media (max-width: 860px) { .banner { padding: 64px 0 0; min-height: 640px; text-align: center; border-radius: 50% / 18px; } .banner p { margin-left: auto; margin-right: auto; } .banner img { height: 56%; object-position: 75% bottom; } .banner .ctas { justify-content: center; } }
 
   /* Make it yours */
   .yours { background: var(--card); border-radius: var(--radius); padding: 48px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
@@ -237,32 +249,14 @@
 <section>
   <div class="wrap">
     <h2>A helper that feels like a friend</h2>
-    <p class="sub">Like a friend at the next desk.</p>
-    <div class="features">
-      <div class="feature">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
-        <h3>Talk, and it talks back</h3><p>It answers in a calm voice. Reply without saying its name again.</p>
-      </div>
-      <div class="feature">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12c2.5-4 5-6 8-6s5.5 2 8 6c-2.5 4-5 6-8 6s-5.5-2-8-6z"/><circle cx="12" cy="12" r="2.5"/></svg></div>
-        <h3>Knows when you're not talking to it</h3><p>Talk to the people around you. Squawl stays quiet unless you mean it.</p>
-      </div>
-      <div class="feature">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
-        <h3>Works in any app</h3><p>Browsers, email, settings, spreadsheets, even Paint. If you can click it, Squawl can use it.</p>
-      </div>
-      <div class="feature">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l14 9-6 1.5L10 20z"/></svg></div>
-        <h3>Point at things</h3><p>Ask “what's this?” and Squawl knows where your pointer is.</p>
-      </div>
-      <div class="feature">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M8 21h8"/></svg></div>
-        <h3>Always in view</h3><p>A small Squawl floats on your screen and shows what it's doing.</p>
-      </div>
-      <div class="feature">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></div>
-        <h3>Open source</h3><p>MIT licensed. Read it, change it, add devices.</p>
-      </div>
+    <p class="sub">Talk to it, point at things, and get on with your day.</p>
+    <div class="panels">
+      <div class="panel wide p-pale"><h3>Talk, and it talks back</h3><p>It answers in a calm voice. Reply without saying its name again.</p><img src="scenes/talk.svg" alt="" loading="lazy"></div>
+      <div class="panel p-black"><h3>Knows when you're not talking to it</h3><p>Chat with the people around you. Squawl stays out of it.</p><img src="scenes/quiet.svg" alt="" loading="lazy"></div>
+      <div class="panel p-silver"><h3>Point at things</h3><p>Ask “what's this?” and Squawl knows where your pointer is.</p><img src="scenes/point.svg" alt="" loading="lazy"></div>
+      <div class="panel wide p-blue"><h3>Works in any app</h3><p>Browsers, email, settings, spreadsheets, even Paint. If you can click it, Squawl can use it.</p><img src="scenes/apps.svg" alt="" loading="lazy"></div>
+      <div class="panel half p-sky"><h3>Always in view</h3><p>A small Squawl floats on your screen and shows what it's doing.</p><img src="scenes/view.svg" alt="" loading="lazy"></div>
+      <div class="panel half p-black"><h3>Open source</h3><p>Read the code, change it, add your own devices.</p><img src="scenes/open.svg" alt="" loading="lazy"></div>
     </div>
   </div>
 </section>
@@ -321,6 +315,15 @@ squawl --voice</code></pre>
   </div>
 </section>
 
+<section class="banner">
+  <img src="scenes/banner.svg" alt="" loading="lazy">
+  <div class="wrap">
+    <h2>Say hey.</h2>
+    <p>Squawl is free, open source and ready to help.</p>
+    <div class="ctas"><a class="btn primary" href="#install">Get Squawl</a><a class="btn ghost" href="https://github.com/squawl/squawl">Star it on GitHub</a></div>
+  </div>
+</section>
+
 <section>
   <div class="wrap center">
     <h2>Computers first. Then everything.</h2>
@@ -330,7 +333,6 @@ squawl --voice</code></pre>
       <div><picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/on-dark/phone.svg"><img src="../art/squawl/phone.svg" alt=""></picture><b>Your phone</b><span class="tag">Next</span></div>
       <div><picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/on-dark/smart-home.svg"><img src="../art/squawl/smart-home.svg" alt=""></picture><b>Your home</b><span class="tag">Later</span></div>
     </div>
-    <p style="margin-top:36px"><a class="btn primary" href="https://github.com/squawl/squawl">Star Squawl on GitHub</a></p>
   </div>
 </section>
 

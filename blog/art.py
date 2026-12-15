@@ -9,6 +9,11 @@ from __future__ import annotations
 import math
 import random
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "art"))
+from character import text  # noqa: E402  Sniglet as outlines, so no font is needed
+from glyphs import GLYPHS  # noqa: E402
 
 W, H = 1200, 630
 BLUE, BLACK, SILVER = "#2E9BFF", "#0B0C10", "#E3E7EE"
@@ -101,7 +106,8 @@ def peek(r, c):
              blob(r, side + (120 if side == 0 else -120), 430, 900, 800, c[1], .08)], (x, 300), 240, c[1])
 
 
-def drawing(name: str) -> str:
+def _paint(name: str) -> tuple[str, float]:
+    """The shapes, and how far across the eye is."""
     r = random.Random(f"squawl {name}")
     background, colors = r.choice(MOODS)
     shapes, (x, y), size, on = r.choice([hills, friends, drift, pebbles, peek])(r, colors)
@@ -113,8 +119,36 @@ def drawing(name: str) -> str:
         color = r.choice([c for c in colors if c != background])
         s = r.randint(22, 52)
         bits.append(squiggle(r, bx, by, color) if len(bits) < 2 else blob(r, bx, by, s, s, color, .12))
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}"><rect width="{W}" height="{H}" fill="{background}"/>'
-            + "".join(shapes + bits) + eye(r, x, y, size, on) + "</svg>\n")
+    return f'<rect width="{W}" height="{H}" fill="{background}"/>' + "".join(shapes + bits) + eye(r, x, y, size, on), x
+
+
+def drawing(name: str) -> str:
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}">{_paint(name)[0]}</svg>\n'
+
+
+def share_card(name: str, title: str, byline: str) -> str:
+    """What people see when the post is shared: its title next to its drawing."""
+    art, eye_x = _paint(name)
+    if missing := sorted(set(title) - set(GLYPHS)):
+        raise SystemExit(f"{title!r}: the logo font has no {' '.join(missing)}. Reword the title, or add it in art/make_glyphs.py.")
+    words, size = title.split(), 46.0
+    while True:  # the largest size that fits the space
+        lines = [""]
+        for word in words:
+            line = f"{lines[-1]} {word}".strip()
+            if text(line, size, BLACK)[1] > 560 and lines[-1]:
+                lines.append(word)
+            else:
+                lines[-1] = line
+        if size < 24 or (len(lines) * size * 2.15 <= 380 and all(text(line, size, BLACK)[1] <= 560 for line in lines)):
+            break
+        size -= 1
+    top = 300 - (len(lines) - 1) * size * 2.15 / 2
+    title_svg = "".join(text(line, size, BLACK, 64, top + i * size * 2.15)[0] for i, line in enumerate(lines))
+    left = max(0, min(W - 520, eye_x - 260))
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}"><rect width="{W}" height="{H}" fill="{WHITE}"/>'
+            f'<svg x="{W - 520}" y="0" width="520" height="{H}" viewBox="{left:.0f} 0 520 {H}">{art}</svg>'
+            f'{title_svg}{text(byline, 15, "#5B6270", 64, 566)[0]}</svg>\n')
 
 
 if __name__ == "__main__":

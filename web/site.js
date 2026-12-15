@@ -28,6 +28,32 @@ themeBtn.addEventListener("click", () => {
 systemDark.addEventListener("change", applyTheme);
 applyTheme();
 
+// The phone menu: a blob with the same links as the top menu and footer, and the theme switch.
+(() => {
+  const bar = nav.querySelector("ul"), button = document.createElement("button"), menu = document.createElement("div");
+  button.type = "button"; button.className = "menu-button"; button.innerHTML = "<span></span>";
+  button.setAttribute("aria-label", "Menu"); button.setAttribute("aria-controls", "menu");
+  menu.id = "menu"; menu.className = "menu";
+  const links = [...bar.querySelectorAll(".hide-sm a"), ...document.querySelectorAll("#footer nav a")], seen = new Set();
+  links.forEach((a) => {
+    if (seen.has(a.textContent)) return;
+    seen.add(a.textContent);
+    menu.append(a.cloneNode(true));
+  });
+  const row = document.createElement("div"); row.className = "row"; row.innerHTML = "<span>Dark mode</span>"; menu.append(row);
+  const item = document.createElement("li"); item.append(button); bar.append(item); nav.append(menu);
+  const open = (yes) => { menu.hidden = !yes; button.setAttribute("aria-expanded", yes); };
+  open(false);
+  button.addEventListener("click", () => open(menu.hidden));
+  menu.addEventListener("click", (e) => { if (e.target.closest("a")) open(false); });
+  document.addEventListener("click", (e) => { if (!menu.hidden && !nav.contains(e.target)) open(false); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { open(false); button.focus(); } });
+  const home = themeBtn.parentElement, small = matchMedia("(max-width: 760px)");
+  const settle = () => { (small.matches ? row : home).append(themeBtn); home.hidden = small.matches; if (!small.matches) open(false); };
+  small.addEventListener("change", settle);
+  settle();
+})();
+
 // GitHub stars: fetched once per visit; hidden if GitHub can't be reached.
 (async () => {
   const el = document.getElementById("stars");
@@ -112,7 +138,7 @@ document.querySelectorAll("pre").forEach((pre) => {
   if (settings) settings.addEventListener("click", banner);
 
   // Buttons that copy a link, like the one under each blog post.
-  document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+  document.querySelectorAll(".share [data-copy]").forEach((b) => b.addEventListener("click", async () => {
     const note = b.closest(".share").querySelector("[role=status]");
     try { await navigator.clipboard.writeText(b.dataset.copy); note.textContent = "Link copied"; }
     catch (e) { note.textContent = b.dataset.copy; }
@@ -123,8 +149,9 @@ document.querySelectorAll("pre").forEach((pre) => {
   if (covers.length) {
     const box = document.createElement("div");
     box.className = "lightbox"; box.hidden = true;
-    box.innerHTML = '<div class="player" role="dialog" aria-modal="true" aria-label="Video"><video controls playsinline></video>'
-      + '<button type="button" class="close" aria-label="Close the video">&times;</button></div>';
+    box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "Video");
+    box.innerHTML = '<div class="player"><video controls playsinline></video></div>'
+      + '<button type="button" class="close" aria-label="Close the video">&times;</button>';
     document.body.append(box);
     const player = box.querySelector(".player"), video = box.querySelector("video"), x = box.querySelector(".close");
     const calm = matchMedia("(prefers-reduced-motion: reduce)");

@@ -6,7 +6,8 @@
     python -m http.server -d _site        then open http://localhost:8000/blog/
 
 A post is a Markdown file named date-title.md that starts with title, date, by and summary lines.
-"by" is the GitHub name of whoever wrote it, or several with commas.
+"by" is the GitHub name of whoever wrote it, or several with commas. Optional: "updated: 2027-01-31"
+after a real change, and "draft: yes".
 Two extra blocks: ```chart (a title and unit, then "label | number" lines) and
 ```video (file | poster | what it shows | words on the cover). {words} in braces are filled in from tests/results/,
 so a number in a post always comes from a recorded run. Every post gets its own drawing (art.py).
@@ -15,12 +16,14 @@ Link previews need it as a PNG, which rsvg-convert makes (sudo apt install librs
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
 import subprocess
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
+from email.utils import format_datetime
 from html import escape, unescape
 from pathlib import Path
 from urllib.parse import quote
@@ -28,7 +31,7 @@ from urllib.parse import quote
 import markdown
 
 sys.path.insert(0, str(Path(__file__).parent))
-from art import drawing  # noqa: E402
+from art import drawing, share_card  # noqa: E402
 
 HERE = Path(__file__).parent
 ROOT = HERE.parent
@@ -106,18 +109,68 @@ def read(path: Path, known: dict[str, str]) -> dict:
     return post
 
 
-def page(title: str, summary: str, url: str, body: str, kind: str, image: str = "/og.png") -> str:
+def meta(**tags: str) -> str:
+    """<meta> lines. og__image becomes og:image, and anything not og or article uses name=."""
+    lines = []
+    for key, value in tags.items():
+        key = key.replace("__", ":")
+        kind = "property" if key.startswith(("og:", "article:")) else "name"
+        lines.append(f'<meta {kind}="{key}" content="{escape(value, quote=True)}">')
+    return "\n".join(lines)
+
+
+def data(graph: list[dict]) -> str:
+    """Facts for search engines. "<" is escaped so a title can't close the script tag."""
+    text = json.dumps({"@context": "https://schema.org", "@graph": graph}, ensure_ascii=False).replace("<", "\\u003c")
+    return f'<script type="application/ld+json">{text}</script>'
+
+
+PUBLISHER = {"@type": "Organization", "@id": f"{SITE}/#squawl", "name": "Squawl", "url": f"{SITE}/",
+             "logo": {"@type": "ImageObject", "url": f"{SITE}/icon-512.png", "width": 512, "height": 512}}
+
+
+def crumbs(*steps: tuple[str, str]) -> dict:
+    return {"@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": i, "name": name, "item": SITE + url} for i, (name, url) in enumerate(steps, 1)]}
+
+
+def about(post: dict, image: str) -> str:
+    """Everything a search engine or link preview wants to know about a post."""
+    url, updated = f"{SITE}/blog/{post['slug']}/", post.get("updated", post["date"])
+    people = [n.strip().lstrip("@") for n in post["by"].split(",")]
+    article = {"@type": "BlogPosting", "@id": f"{url}#post", "mainEntityOfPage": url, "url": url, "headline": post["title"],
+               "description": post["summary"], "image": {"@type": "ImageObject", "url": SITE + image, "width": 1200, "height": 630},
+               "datePublished": post["date"], "dateModified": updated, "inLanguage": "en", "wordCount": len(words(post).split()),
+               "author": [{"@type": "Person", "name": n, "url": f"https://github.com/{n}"} for n in people], "publisher": {"@id": PUBLISHER["@id"]}}
+    graph = [article, PUBLISHER, crumbs(("Squawl", "/"), ("Blog", "/blog/"), (post["title"], f"/blog/{post['slug']}/"))]
+    for file, poster, shows in re.findall(r'<a class="teaser" href="([^"]+)"><img src="([^"]+)" alt="([^"]+)"', post["html"]):
+        graph.append({"@type": "VideoObject", "name": post["title"], "description": unescape(shows), "thumbnailUrl": SITE + poster,
+                      "contentUrl": SITE + file, "uploadDate": f"{post['date']}T00:00:00Z"})
+    return meta(author=", ".join(people), article__published_time=post["date"], article__modified_time=updated,
+                article__author=f"https://github.com/{people[0]}") + "\n" + data(graph)
+
+
+def words(post: dict) -> str:
+    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", post["html"]))).strip()
+
+
+def page(title: str, summary: str, url: str, body: str, kind: str, image: str = "/og.png", image_alt: str = "", extra: str = "") -> str:
     """The setup page's head, menu and footer around a different middle."""
     shell = (ROOT / "web" / "setup.html").read_text(encoding="utf-8")
     shell = re.sub(r"<style>.*?</style>", '<link rel="stylesheet" href="/blog.css">', shell, count=1, flags=re.S)
     shell = re.sub(r"<main>.*?</main>", lambda _: f"<main>\n{body}\n</main>", shell, count=1, flags=re.S)
     shell = re.sub(r"</footer>\n<script>.*?</script>", "</footer>", shell, count=1, flags=re.S)
-    shell = re.sub(r"<title>.*?</title>", lambda _: f"<title>{escape(title)} | Squawl</title>", shell, count=1)
+    shell = re.sub(r"<title>.*?</title>", lambda _: f"<title>{escape(title if 'Squawl' in title else title + ' | Squawl')}</title>", shell, count=1)
     for tag, value in (("description", summary), ("og:title", title), ("og:description", summary), ("og:url", SITE + url), ("og:image", SITE + image)):
         shell = re.sub(rf'(<meta (?:name|property)="{tag}" content=")[^"]*', lambda m, v=value: m[1] + escape(v, quote=True), shell, count=1)
     shell = re.sub(r'(<link rel="canonical" href=")[^"]*', lambda m: m[1] + SITE + url, shell, count=1)
     shell = shell.replace(' aria-current="page"', "").replace('href="blog/"', 'href="blog/" aria-current="page"', 1)
-    shell = shell.replace('<meta name="twitter:card"', f'<meta property="og:type" content="{kind}">\n<meta name="twitter:card"', 1)
+    shell = shell.replace('<meta name="twitter:card"', meta(
+        og__type=kind, og__site_name="Squawl", og__locale="en_US", og__image__width="1200", og__image__height="630", og__image__alt=image_alt or title,
+        robots="max-image-preview:large") + '\n<meta name="twitter:card"', 1)
+    shell = shell.replace('<meta name="theme-color"', meta(
+        twitter__site="@squawlai", twitter__title=title, twitter__description=summary, twitter__image=SITE + image, twitter__image__alt=image_alt or title)
+        + f'\n<link rel="alternate" type="application/rss+xml" title="Squawl blog" href="/blog/feed.xml">\n{extra}\n<meta name="theme-color"', 1)
     shell = shell.replace('<script src="site.js"></script>', '<script src="site.js"></script>\n<script src="blog.js"></script>', 1)
     shell = re.sub(r'((?:href|src|srcset)=")\.\./art/', r"\1/art/", shell)
     return re.sub(r'((?:href|src)=")(?:\./)?(?![a-z]+:|/|#|")', r"\1/", shell).replace('href="./', 'href="/')
@@ -162,6 +215,15 @@ def day(post: dict) -> str:
     return f'<time datetime="{d}">{d:%B} {d.day}, {d.year}</time>'
 
 
+def fingerprint(out: Path) -> None:
+    """Add ?v=<hash> to every style and script address. Browsers keep those files for a while, and
+    without this a returning visitor gets a new page with the old styles."""
+    marks = {f.name: hashlib.sha256(f.read_bytes()).hexdigest()[:10] for f in out.iterdir() if f.suffix in (".css", ".js")}
+    for html in out.rglob("*.html"):
+        text = html.read_text(encoding="utf-8")
+        html.write_text(re.sub(r'((?:href|src)="/?)([\w-]+\.(?:css|js))"', lambda m: f'{m[1]}{m[2]}?v={marks[m[2]]}"', text), encoding="utf-8")
+
+
 def build(out: Path, drafts: bool = False) -> list[dict]:
     if out.exists():
         shutil.rmtree(out)
@@ -180,20 +242,36 @@ def build(out: Path, drafts: bool = False) -> list[dict]:
         (folder / "art.svg").write_text(drawing(p["slug"]), encoding="utf-8")
         image = "/og.png"
         if shutil.which("rsvg-convert"):
-            subprocess.run(["rsvg-convert", folder / "art.svg", "-o", folder / "art.png"], check=True)
-            image = f"/blog/{p['slug']}/art.png"
-        (folder / "index.html").write_text(page(p["title"], p["summary"], f"/blog/{p['slug']}/", body, "article", image), encoding="utf-8")
+            card = share_card(p["slug"], p["title"], "squawl.ai")
+            subprocess.run(["rsvg-convert", "-w", "1200", "-o", folder / "share.png"], input=card.encode(), check=True)
+            image = f"/blog/{p['slug']}/share.png"
+        (folder / "index.html").write_text(page(p["title"], p["summary"], f"/blog/{p['slug']}/", body, "article", image,
+                                                f"{p['title']}, with a drawing of blue, black and silver blobs", about(p, image)), encoding="utf-8")
     items = "\n".join(f'<li data-slug="{p["slug"]}"><a href="/blog/{p["slug"]}/"><img src="/blog/{p["slug"]}/art.svg" alt="" width="1200" height="630" loading="lazy">'
                       f'<div><b>{escape(p["title"])}</b><span>{escape(p["summary"])}</span><small>{day(p)} by @{escape(p["by"].replace(", ", ", @"))}</small></div></a></li>' for p in posts)
     intro = "What we build, how well it works, and what went wrong."
     (out / "blog").mkdir(exist_ok=True)
     (out / "blog" / "index.html").write_text(
-        page("Blog", intro, "/blog/", f'<h1>Blog</h1>\n<p class="lead">{intro}</p>\n{SEARCH}\n<ul class="posts">\n{items}\n</ul>\n<p id="more" hidden>Loading more\u2026</p>', "website"), encoding="utf-8")
-    said = {p["slug"]: re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", p["html"]))).strip() for p in posts}
+        page("Squawl blog", intro, "/blog/", f'<h1>Blog</h1>\n<p class="lead">{intro}</p>\n{SEARCH}\n<ul class="posts">\n{items}\n</ul>\n<p id="more" hidden>Loading more\u2026</p>', "website",
+             extra=data([{"@type": "Blog", "@id": f"{SITE}/blog/#blog", "name": "Squawl blog", "url": f"{SITE}/blog/", "description": intro,
+                          "publisher": {"@id": PUBLISHER["@id"]}, "blogPost": [{"@id": f"{SITE}/blog/{p['slug']}/#post"} for p in posts]},
+                         PUBLISHER, crumbs(("Squawl", "/"), ("Blog", "/blog/"))])), encoding="utf-8")
+    said = {p["slug"]: words(p) for p in posts}
     (out / "blog" / "search.json").write_text(json.dumps(said, ensure_ascii=False), encoding="utf-8")
-    links = "".join(f"  <url><loc>{SITE}/blog/{slug}</loc></url>\n" for slug in ["", *(p["slug"] + "/" for p in posts)])
+    newest = max((p.get("updated", p["date"]) for p in posts), default="")
+    pages = [("", newest), *((p["slug"] + "/", p.get("updated", p["date"])) for p in posts)]
+    links = "".join(f"  <url><loc>{SITE}/blog/{slug}</loc><lastmod>{when}</lastmod></url>\n" for slug, when in pages)
+    entries = "".join(
+        f"<item><title>{escape(p['title'])}</title><link>{SITE}/blog/{p['slug']}/</link><guid>{SITE}/blog/{p['slug']}/</guid>"
+        f"<pubDate>{format_datetime(datetime.fromisoformat(p['date']).replace(tzinfo=timezone.utc))}</pubDate>"
+        f"<description>{escape(p['summary'])}</description></item>\n" for p in posts)
+    (out / "blog" / "feed.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Squawl blog</title>'
+        f'<link>{SITE}/blog/</link><description>{intro}</description><language>en</language>'
+        f'<atom:link href="{SITE}/blog/feed.xml" rel="self" type="application/rss+xml"/>\n{entries}</channel></rss>\n', encoding="utf-8")
     sitemap = out / "sitemap.xml"
     sitemap.write_text(sitemap.read_text().replace("</urlset>", links + "</urlset>"))
+    fingerprint(out)
     return posts
 
 

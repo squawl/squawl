@@ -25,6 +25,7 @@ def test_every_local_link_and_image_exists(built):
         for link in re.findall(r'(?:href|src|srcset|poster)="([^"#]+)', html):
             if re.match(r"[a-z]+:", link):
                 continue
+            link = link.split("?")[0]
             # The oldest pages use ../art/, which browsers resolve to /art/ at the top of the site.
             target = out / link.lstrip("/") if link.startswith("/") else out / link[3:] if link.startswith("../") else page.parent / link
             if not (target / "index.html" if target.is_dir() else target).exists():
@@ -90,3 +91,78 @@ def test_videos_get_a_cover_with_their_own_words(built):
     assert "<b>Watch the video</b>" in site.video("/a.mp4 | /a.jpg | A cat")
     for page in built[0].rglob("*.html"):  # no bare players: they all go through the cover
         assert "<video" not in re.sub(r"<script.*?</script>", "", page.read_text(), flags=re.S)
+
+
+def test_changed_styles_get_a_new_address(built, tmp_path):
+    out, _ = built
+    for page in out.rglob("*.html"):
+        files = re.findall(r'(?:href|src)="(/?[\w-]+\.(?:css|js)[^"]*)"', page.read_text())
+        assert files and all(re.search(r"\?v=[0-9a-f]{10}$", f) for f in files), page
+
+    (tmp_path / "a.css").write_text("one")
+    page = tmp_path / "p.html"
+    page.write_text('<link href="/a.css">')
+    site.fingerprint(tmp_path)
+    before = page.read_text()
+    (tmp_path / "a.css").write_text("two")
+    page.write_text('<link href="/a.css">')
+    site.fingerprint(tmp_path)
+    assert page.read_text() != before
+
+
+def tags(html):
+    return dict(re.findall(r'<meta (?:name|property)="([^"]+)" content="([^"]*)"', html))
+
+
+def test_posts_tell_search_engines_and_link_previews_everything(built):
+    import json
+
+    from PIL import Image
+
+    out, posts = built
+    titles, summaries = set(), set()
+    for p in posts:
+        html = (out / "blog" / p["slug"] / "index.html").read_text()
+        head = html[:html.index("</head>")]
+        t, url = tags(head), f"https://squawl.ai/blog/{p['slug']}/"
+        title = re.search(r"<title>(.*?)</title>", head)[1]
+        titles.add(title)
+        summaries.add(t["description"])
+        assert len(title) <= 60 and 50 <= len(t["description"]) <= 160, (title, len(t["description"]))
+        assert f'<link rel="canonical" href="{url}">' in head and t["og:url"] == url and t["og:type"] == "article"
+        assert html.count("<h1>") == 1 and 'rel="alternate" type="application/rss+xml"' in head
+        assert t["twitter:card"] == "summary_large_image" and t["og:title"] == t["twitter:title"] and t["og:image:alt"]
+        assert t["article:published_time"] == p["date"] and t["og:image"] == t["twitter:image"]
+        assert len(re.findall(r'(?:name|property)="([^"]+)"', head)) == len(set(re.findall(r'(?:name|property)="([^"]+)"', head)))
+        picture = out / t["og:image"].removeprefix("https://squawl.ai/")
+        assert Image.open(picture).size == (1200, 630) and picture.stat().st_size < 1_000_000
+        facts = {g["@type"]: g for g in json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', head)[1])["@graph"]}
+        post = facts["BlogPosting"]
+        assert post["headline"] == p["title"] and post["datePublished"] == p["date"] and post["author"][0]["url"].startswith("https://github.com/")
+        assert len(facts["BreadcrumbList"]["itemListElement"]) == 3
+        assert ("VideoObject" in facts) == ('class="teaser"' in html)
+    assert len(titles) == len(summaries) == len(posts)  # no two posts compete with each other
+
+
+def test_feed_and_sitemap_list_the_posts(built):
+    from xml.etree import ElementTree
+
+    out, posts = built
+    feed = ElementTree.parse(out / "blog" / "feed.xml").getroot()
+    assert [i.findtext("title") for i in feed.iter("item")] == [p["title"] for p in posts]
+    sitemap = (out / "sitemap.xml").read_text()
+    ElementTree.fromstring(sitemap)
+    assert all(f"/blog/{p['slug']}/</loc><lastmod>{p['date']}" in sitemap for p in posts)
+
+
+def test_a_title_cannot_break_out_of_the_page_data():
+    assert "</script><script>" not in site.data([{"name": "</script><script>alert(1)"}])
+
+
+def test_scenes_are_up_to_date_and_squawl_is_alone_with_its_eye():
+    sys.path.insert(0, str(Path(__file__).parents[1] / "art"))
+    from scenes import scenes
+
+    for name, drawing in scenes().items():
+        assert (Path(__file__).parents[1] / "web" / "scenes" / f"{name}.svg").read_text() == drawing, f"run art/scenes.py ({name})"
+        assert drawing.count("<ellipse") <= 1 and "prefers-reduced-motion" in drawing
