@@ -65,12 +65,39 @@ def fresh(folder: Path) -> None:
     (folder / MARK).touch()
 
 
-def tidy_windows() -> None:
-    """Close what the last try left open. Asked about once, at the start."""
-    if MAC:
+def script(text: str) -> str:
+    return subprocess.run(["osascript", "-e", text], capture_output=True, text=True, timeout=60).stdout.strip()
+
+
+class Windows:
+    """Puts the screen back after every try, so nobody starts with what the last try left open.
+
+    It closes everything in TextEdit, Preview and Finder without saving (asked about once, at the start).
+    Elsewhere it only closes what wasn't there before the race: the practice pages, new terminals and
+    System Settings."""
+
+    BROWSERS = ("Google Chrome", "Safari")
+    TERMINALS = 'tell application "Terminal" to get id of every window'
+
+    def __init__(self) -> None:
+        self.mine = set()
+        self.settings = True
+        if MAC:
+            self.mine = set(script(f'if application "Terminal" is running then {self.TERMINALS}').split(", "))
+            self.settings = script('application "System Settings" is running') == "true"
+
+    def tidy(self) -> None:
+        if not MAC:
+            return
         for app, close in (("TextEdit", "every document saving no"), ("Preview", "every window"), ("Finder", "every window")):
-            subprocess.run(["osascript", "-e", f'if application "{app}" is running then tell application "{app}" to close {close}'],
-                           capture_output=True, timeout=60)
+            script(f'if application "{app}" is running then tell application "{app}" to close {close}')
+        for app in self.BROWSERS:
+            script(f'if application "{app}" is running then tell application "{app}" to close (every tab of every window whose URL starts with "{SITE}")')
+        if not self.settings:
+            script('if application "System Settings" is running then tell application "System Settings" to quit')
+        now = script(f'if application "Terminal" is running then {self.TERMINALS}').split(", ")
+        for window in set(now) - self.mine - {""}:  # not if something is still running in it
+            script(f'tell application "Terminal" to if not (busy of selected tab of window id {int(window)}) then close window id {int(window)}')
 
 
 def opened(task: Task, folder: Path) -> None:
@@ -330,7 +357,8 @@ def main() -> int:
     if not tasks:
         return p.error("no such task")
     print(f"{len(tasks)} tasks, {args.tries} tries each, at most {args.limit / 60:g} minutes per try.")
-    print("Close your own windows first. TextEdit, Preview and Finder windows are closed without saving between tries.")
+    print("Close your own windows first. TextEdit, Preview and Finder windows are closed without saving between tries.\n"
+          "Anything else it or an agent opens is closed again too.")
     if who == "skydive":
         print(f"In ChatGPT's settings, Skydive's Action speed must be on {'Fast' if args.fastest else 'Balanced'}, and its microphone muted.")
         args.note = " | ".join(filter(None, [args.note, f"Action speed {'Fast' if args.fastest else 'Balanced'}"]))
@@ -341,6 +369,7 @@ def main() -> int:
     server = ThreadingHTTPServer(("127.0.0.1", 8123), partial(Pages, directory=str(HERE / "site")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     was_dark, now = dark(), datetime.now(timezone.utc)
+    windows = Windows()
     version = subprocess.run([squawl[0], "--version"], capture_output=True, text=True).stdout.strip() if who == "squawl" else ""
     label = who + ("-fastest" if args.fastest else "")
     out = HERE / "results" / f"{label}-{now:%Y%m%d-%H%M%S}.json"
@@ -358,7 +387,7 @@ def main() -> int:
     try:
         for n in range(1, args.tries + 1):  # a full round at a time, so a slow hour hits every task alike
             for task in tasks:
-                tidy_windows()
+                windows.tidy()
                 print(f"\n{task.name}, try {n}...", flush=True)
                 if any(t["task"] == task.name and t["try"] == n for t in record["tries"]):
                     continue  # already done before --resume
@@ -366,7 +395,7 @@ def main() -> int:
                 while (r := attempt(task, who, folder, args.limit, squawl, logs / f"{label}-{task.name}-{n}.txt", hands)).get("redo"):
                     redone += 1
                     print("  Doing that one again.", flush=True)
-                    tidy_windows()
+                    windows.tidy()
                 if redone:  # published with the result, so nobody has to take our word for it
                     r["redone"] = redone
                 if args.fastest and "dollars" in r:
@@ -378,6 +407,7 @@ def main() -> int:
     except KeyboardInterrupt:
         print("\nStopped early. What's done is saved.")
     finally:
+        windows.tidy()
         if MAC and dark() != was_dark:
             set_dark(was_dark)
         server.shutdown()

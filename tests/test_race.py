@@ -165,3 +165,22 @@ def test_handing_over_starts_the_clock_after_sending(tmp_path, monkeypatch):
     assert good["helped"] == 1 and good["solved"] and 0.5 <= good["seconds"] <= 2 and Hands.sent == [TASK["question"].say] and Hands.stopped == 1
     undone = race.attempt(TASK["question"], "skydive", tmp_path / "Race", 6, [], tmp_path / "log", Hands(undo=True))
     assert not undone["solved"] and undone["seconds"] is None
+
+
+def test_only_closes_what_was_not_there_before(monkeypatch):
+    said, terminals = [], ["11, 12"]
+
+    def script(text):
+        said.append(text)
+        return terminals[0] if text.endswith("get id of every window") else "true" if text.endswith("is running") else ""
+
+    monkeypatch.setattr(race, "MAC", True)
+    monkeypatch.setattr(race, "script", script)
+    windows = race.Windows()
+    terminals[0] = "11, 12, 47"
+    said.clear()
+    windows.tidy()
+    closed = [t for t in said if "close window id" in t]
+    assert len(closed) == 1 and "close window id 47" in closed[0] and "not (busy" in closed[0]
+    assert not any("System Settings" in t for t in said)  # it was open before, so it's yours
+    assert all(race.SITE in t for t in said if "Chrome" in t or "Safari" in t)  # only our own pages

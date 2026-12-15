@@ -43,5 +43,7 @@ python race/run.py skydive --hand-over       # fills in Skydive's text box. You 
 python race/run.py squawl --fastest          # the second run. For Skydive, set its Action speed first
 ```
 
-Close your own windows first: these agents send what's on the screen to the company that runs them. Only the `Race`
-folder on your desktop and your light or dark setting are changed, and the setting is put back.
+Close your own windows first, terminals too. An agent may use a terminal, but has to open it itself. These agents send what's on the screen to the company that runs them. Only the `Race`
+folder on your desktop and your light or dark setting are changed, and the setting is put back. After every try the
+script closes what was opened: practice pages, terminals, System Settings. On a Mac, allow Terminal to control the browser
+when it asks.
