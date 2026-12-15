@@ -84,3 +84,18 @@ def test_declined_safety_check_stops():
                         approve_safety_check=lambda m: False)
     agent.ask("x")
     assert backend.calls == [] and len(client.requests) == 1
+
+
+def test_function_calls_run_and_bad_ones_report_back():
+    client = FakeOpenAI([
+        [{"type": "function_call", "call_id": "f1", "name": "click_points", "arguments": '{"points": [[5, 5], [9, 9]]}'},
+         {"type": "function_call", "call_id": "f2", "name": "click_points", "arguments": "{"},
+         {"type": "function_call", "call_id": "f3", "name": "format_disk", "arguments": "{}"}],
+        [{"type": "message", "content": [{"type": "output_text", "text": "Done."}]}],
+    ])
+    backend = FakeBackend(1280, 800)
+    OpenAIAgent(computer=Computer(backend), client=client, on_text=lambda t: None).ask("click things")
+    out = client.requests[1]["input"]
+    assert [o["call_id"] for o in out] == ["f1", "f2", "f3"]
+    assert out[0]["output"].startswith("Clicked 2 points") and "Unknown tool" in out[2]["output"]
+    assert len([c for c in backend.calls if c[0] == "click"]) == 2

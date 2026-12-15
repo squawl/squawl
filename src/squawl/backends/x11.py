@@ -1,4 +1,5 @@
-"""Linux X11 backend: screenshots with mss, input with xdotool."""
+"""Linux X11 backend: screenshots with mss, the mouse through one open X connection,
+keys and windows with xdotool."""
 
 from __future__ import annotations
 
@@ -9,11 +10,13 @@ import time
 
 import mss
 from PIL import Image
+from Xlib import X, display
+from Xlib.ext import xtest
 
 from .base import Backend
 
-_BUTTONS = {"left": "1", "middle": "2", "right": "3"}
-_SCROLL = {"up": "4", "down": "5", "left": "6", "right": "7"}
+_BUTTONS = {"left": 1, "middle": 2, "right": 3}
+_SCROLL = {"up": 4, "down": 5, "left": 6, "right": 7}
 # Model modifier names -> xdotool key names.
 _MODS = {"ctrl": "ctrl", "shift": "shift", "alt": "alt", "super": "super", "cmd": "super", "meta": "super"}
 
@@ -58,6 +61,7 @@ class X11Backend(Backend):
         if shutil.which("xdotool") is None:
             raise RuntimeError("xdotool not found. Install it (e.g. `sudo apt install xdotool`).")
         self._sct = mss.mss()
+        self._x = display.Display()
         # monitors[0] is the union of all screens; monitors[1] is the primary one.
         self._monitor = self._sct.monitors[1]
         try:
@@ -72,27 +76,36 @@ class X11Backend(Backend):
         shot = self._sct.grab(self._monitor)
         return Image.frombytes("RGB", shot.size, shot.rgb)
 
-    def move(self, x: int, y: int) -> None:
-        _xdo("mousemove", str(x + self._monitor["left"]), str(y + self._monitor["top"]))
+    def _send(self, event: int, detail: int = 0, **where: int) -> None:
+        xtest.fake_input(self._x, event, detail, **where)
+        self._x.sync()
+        time.sleep(self.press_seconds)
 
-    def _with_mods(self, modifiers: list[str] | None, action: list[str]) -> None:
+    def move(self, x: int, y: int) -> None:
+        self._send(X.MotionNotify, x=x + self._monitor["left"], y=y + self._monitor["top"])
+
+    def _press(self, button: int, count: int, modifiers: list[str] | None, gap: float) -> None:
         mods = _mod_keys(modifiers)
         for m in mods:
             _xdo("keydown", m)
         try:
-            _xdo(*action)
+            for i in range(count):
+                if i:
+                    time.sleep(gap)
+                self._send(X.ButtonPress, button)
+                self._send(X.ButtonRelease, button)
         finally:
             for m in reversed(mods):
                 _xdo("keyup", m)
 
     def click(self, button: str, count: int = 1, modifiers: list[str] | None = None) -> None:
-        self._with_mods(modifiers, ["click", "--repeat", str(count), "--delay", "80", _BUTTONS[button]])
+        self._press(_BUTTONS[button], count, modifiers, 0.05)
 
     def mouse_down(self, button: str = "left") -> None:
-        _xdo("mousedown", _BUTTONS[button])
+        self._send(X.ButtonPress, _BUTTONS[button])
 
     def mouse_up(self, button: str = "left") -> None:
-        _xdo("mouseup", _BUTTONS[button])
+        self._send(X.ButtonRelease, _BUTTONS[button])
 
     def cursor_position(self) -> tuple[int, int]:
         out = _xdo("getmouselocation", "--shell")
@@ -100,7 +113,7 @@ class X11Backend(Backend):
         return int(values["X"]) - self._monitor["left"], int(values["Y"]) - self._monitor["top"]
 
     def scroll(self, direction: str, amount: int, modifiers: list[str] | None = None) -> None:
-        self._with_mods(modifiers, ["click", "--repeat", str(amount), "--delay", "30", _SCROLL[direction]])
+        self._press(_SCROLL[direction], amount, modifiers, 0.01)
 
     def type_text(self, text: str) -> None:
         _xdo("type", "--clearmodifiers", "--delay", "12", "--", text)

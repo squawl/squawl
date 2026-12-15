@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from squawl.computer import Computer, Stopped
+from squawl.pace import PACES
 from squawl.presence import Presence
 from squawl.session import Session
 from squawl.voice.addressed import STOP, check
@@ -32,17 +33,10 @@ def test_name_later_in_the_sentence():
     assert check("Can you book a table, Squawl?") == (True, "Can you book a table, Squawl?")
 
 
-def test_other_talk_is_ignored_and_never_judged():
-    calls = []
-    assert check("Want to grab dinner at seven?", followup=False, judge=calls.append)[0] is False
-    assert calls == []
+def test_other_talk_is_not_the_name():
+    assert check("Want to grab dinner at seven?")[0] is False
     assert check("squallsy night?")[0] is False  # the name inside a word isn't the name
     assert check("I'm going to school tomorrow.")[0] is False  # "school" only counts after "hey"
-
-
-def test_followup_asks_the_judge():
-    assert check("yes, do it", followup=True, judge=lambda t: True) == (True, "yes, do it")
-    assert check("dinner at seven?", followup=True, judge=lambda t: False)[0] is False
 
 
 def test_stop_words():
@@ -118,7 +112,7 @@ def test_talking_to_someone_else_is_ignored():
 def test_followup_uses_the_judge(monkeypatch):
     monkeypatch.setattr("squawl.session.time.sleep", lambda s: None)
     verdicts = iter([False, True])
-    s, agent, rec = make(judge=lambda heard, reply: next(verdicts))
+    s, agent, rec = make(judge=lambda heard, context: next(verdicts))
     s.followup_until = time.monotonic() + 5
     s.hear("dinner at seven?")
     s.hear("yes please")
@@ -287,7 +281,7 @@ def test_custom_name_in_prompts(monkeypatch):
     monkeypatch.setenv("SQUAWL_NAME", "  Mister   Blue ")
     assert system_prompt().startswith("You are Mister Blue,")
     assert check("Hey Mister Blue, lights off") == (True, "lights off")
-    assert "named Mister Blue" in JUDGE_PROMPT.format(name="Mister Blue", reply="", heard="")
+    assert "named Mister Blue" in JUDGE_PROMPT.format(name="Mister Blue", context="", heard="")
 
 
 @pytest.mark.parametrize("said,ok,trust", [
@@ -353,3 +347,128 @@ def test_stop_drops_the_queue():
     s.hear("Hey Squawl, then check my email")
     s.stop()
     assert s.queued == []
+
+
+# ---- Was that for me? --------------------------------------------------------------------------------
+def quick(**kw):
+    s, agent, rec = make(**kw)
+    s.reply = lambda text: None  # skip the speech bubble pause
+    return s, agent, rec
+
+
+def never(heard, context):
+    raise AssertionError(f"the model shouldn't be asked about {heard!r}")
+
+
+def wait_for(condition):
+    for _ in range(100):
+        if condition():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_the_sentence_after_hey_squawl_is_for_it():
+    s, agent, rec = quick(judge=never)
+    s.hear("Hey Squawl")
+    s.hear("open my email")
+    settle(s)
+    assert agent.asked == ["open my email"]
+
+
+def test_only_the_next_sentence_gets_a_free_pass():
+    s, agent, rec = quick(judge=lambda heard, context: False)
+    s.hear("Hey Squawl")
+    s.hear("open my email")
+    settle(s)
+    s.hear("dinner at seven?")
+    assert agent.asked == ["open my email"]
+
+
+def test_the_window_counts_from_when_you_started_talking():
+    s, agent, rec = quick(judge=lambda heard, context: True)
+    now = time.monotonic()
+    s.followup_until = now - 0.5
+    s.hear("too late", started=now - 0.2)
+    assert agent.asked == []
+    s.hear("start a spreadsheet", started=now - 3)
+    settle(s)
+    assert agent.asked == ["start a spreadsheet"]
+
+
+def test_plain_stop_works_mid_task_but_not_as_part_of_a_sentence():
+    s, agent, rec = quick(judge=lambda heard, context: False)
+    s.busy.set()
+    s.hear("stop by the store later")
+    time.sleep(0.05)
+    assert not s.computer.stop_event.is_set()
+    s.hear("Stop!")
+    assert s.computer.stop_event.is_set()
+
+
+def test_mid_task_talk_is_judged_with_the_task():
+    seen = []
+    s, agent, rec = quick(judge=lambda heard, context: seen.append(context) or "roof" in heard, delay=0.4)
+    s.hear("Hey Squawl, draw a house")
+    time.sleep(0.05)
+    s.hear("what's for dinner")
+    s.hear("make all the roofs red")
+    assert wait_for(lambda: s.queued)
+    assert s.queued == ["make all the roofs red"]
+    assert s.trust_task is False  # "all" in a request isn't "yes to all"
+    assert all("draw a house" in c for c in seen)
+
+
+def test_mid_task_talk_is_ignored_without_a_judge():
+    s, agent, rec = quick()
+    s.busy.set()
+    s.hear("what's for dinner")
+    assert wait_for(lambda: rec.heard_log)
+    assert s.queued == [] and rec.heard_log == [("what's for dinner", False)]
+
+
+@pytest.mark.parametrize("answer,ran", [("yes", ["sort by date"]), ("no", [])])
+def test_unsure_asks_and_yes_runs_it(answer, ran):
+    s, agent, rec = quick(judge=lambda heard, context: None)
+    s.followup_until = time.monotonic() + 5
+    s.hear("sort by date")
+    assert agent.asked == [] and rec.states[-1] == "asking"
+    s.hear(answer)
+    settle(s)
+    assert agent.asked == ran
+
+
+def test_verdict():
+    from squawl.providers import verdict
+    assert [verdict(a) for a in ("Yes.", "no", "Unsure", "", "maybe")] == [True, False, None, False, False]
+
+
+def test_segment_notes_when_speech_started():
+    frames = queue.Queue()
+    for f in [np.zeros(FRAME, np.float32)] * 20 + [np.full(FRAME, 0.3, np.float32)] * 30 + [np.zeros(FRAME, np.float32)] * 40:
+        frames.put(f)
+
+    class L:
+        paused, _closed, level, started = threading.Event(), threading.Event(), 0.0, 0.0
+    before = time.monotonic()
+    next(segment(frames, L))
+    # 67 frames were still waiting and 10 belong to the sentence: it began that long ago.
+    assert L.started == pytest.approx(before - 77 * FRAME / RATE, abs=0.1)
+
+
+# ---- Pace --------------------------------------------------------------------------------------------
+def test_pace_by_voice():
+    s, agent, rec = quick(judge=never)
+    s.busy.set()
+    s.hear("slow down a bit")
+    assert s.computer.gap == PACES["calm"]
+    s.hear("Squawl, speed up")
+    s.hear("faster")
+    assert s.computer.gap == PACES["fast"]
+
+
+def test_speed_up_the_video_is_a_task():
+    s, agent, rec = quick()
+    s.hear("Hey Squawl, speed up the video")
+    settle(s)
+    assert agent.asked == ["speed up the video"] and s.computer.gap == PACES["normal"]

@@ -1,11 +1,12 @@
 """A conversation with Squawl: typed or spoken requests in, actions and (spoken) replies out.
 
-The voice rules:
-  * "Hey Squawl, ..." (or Squawl's name anywhere) is for Squawl.
-  * For a few seconds after Squawl answers, you can reply without its name; the model
-    checks whether you were talking to Squawl or to someone else.
+Who was that for? Cheapest check first:
+  * Squawl's name anywhere, or the talk key: for Squawl.
+  * The sentence after a bare "Hey Squawl": for Squawl.
+  * Mid-task, a plain "stop", "keep going", "ask me" or "slow down": for Squawl.
+  * Other speech in the few seconds after Squawl answers, or while it works: ask the
+    model. If it can't tell, Squawl asks "Was that for me?" (not mid-task).
   * Anything else is ignored and never leaves your device.
-  * "Squawl, stop" (or the stop hotkey) stops Squawl mid-task.
 """
 
 from __future__ import annotations
@@ -14,15 +15,16 @@ import queue
 import re
 import threading
 import time
+from collections import deque
 from typing import Callable
 
+from . import pace
 from .computer import Computer
 from .presence import Presence
 from . import name as my_name
-from .voice.addressed import STOP, check, strip_name
+from .voice.addressed import STOP, STOP_NOW, check, strip_name
 
 FOLLOWUP_SECONDS = 8.0
-# "what's this?", "fix that", "click here": the user is probably pointing with the mouse.
 YES = re.compile(r"^\W*(y|yes|yeah|yep|yup|sure|ok|okay|go ahead|go for it|do it|allow|please do|go|fine|confirm)\b", re.I)
 NO = re.compile(r"^\W*(n|no|nope|nah|don'?t do|do not|stop|cancel)\b", re.I)
 # Yes, and don't ask again until this task is done.
@@ -31,8 +33,13 @@ KEEP_GOING = re.compile(r"\b(all|everything|keep going|carry on|finish it|until 
 # Said with a request: do the whole task without asking.
 NO_ASKING = re.compile(r"\b(don'?t ask|without asking|no need to ask|don'?t check with me|without checking|"
                        r"no questions|just do it|on your own)\b", re.I)
+# The same, said mid-task. Stricter, since "make all the roofs red" is a request.
+CARRY_ON = re.compile(r"\b(keep going|carry on|finish it|don'?t ask|stop asking|no more questions|just do it)\b", re.I)
 # Said mid-task: go back to asking before each step.
-ASK_AGAIN = re.compile(r"\b(ask me|ask first|ask before|check with me|slow down)\b", re.I)
+ASK_AGAIN = re.compile(r"\b(ask me|ask first|ask before|check with me)\b", re.I)
+
+# Short enough to obey mid-task without the name.
+NAMELESS = re.compile(r"^\W*(?:(?:just )?keep going|carry on|finish it|ask me(?: first)?)\W*$", re.I)
 
 
 def parse_answer(text: str) -> tuple[bool, bool]:
@@ -56,17 +63,19 @@ def describe(name: str, args: dict) -> str:
         "left_click": "click there", "double_click": "double-click there", "triple_click": "triple-click there",
         "right_click": "right-click there", "middle_click": "middle-click there",
         "left_click_drag": "drag that", "left_mouse_down": "press the mouse button", "left_mouse_up": "release the mouse button",
+        "click_points": f"click {len(args.get('points') or [])} spots",
         "scroll": f"scroll {args.get('scroll_direction', '')}".strip(),
         "type": f"type \u201c{short}\u201d", "key": f"press {short}", "hold_key": f"hold {short}",
     }.get(name, name.replace("_", " "))
 
 
+# "what's this?", "fix that", "click here": the user is probably pointing with the mouse.
 _POINTING = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
 
 
 class Session:
     def __init__(self, agent, computer: Computer, presence: Presence | None = None, speaker=None,
-                 listener=None, judge: Callable[[str, str], bool] | None = None,
+                 listener=None, judge: Callable[[str, str], bool | None] | None = None,
                  log: Callable[[str], None] = print) -> None:
         self.agent, self.computer = agent, computer
         self.presence = presence or Presence()
@@ -77,7 +86,10 @@ class Session:
         self.trust_task = False  # "keep going": don't ask again until this request is done
         self.queued: list[str] = []  # requests made while busy, run in order
         self.followup_until = 0.0
-        self.last_reply = ""
+        self.task = ""  # what Squawl is working on
+        self.history: deque[tuple[str, str]] = deque(maxlen=3)  # (request, reply), for the judge
+        self._called = False  # you said just "Hey Squawl": the next sentence is for it
+        self._unsure = ""  # what Squawl heard before asking "Was that for me?"
 
     # ---- doing things ------------------------------------------------------------------------
     def pointing_note(self, request: str) -> str:
@@ -94,6 +106,7 @@ class Session:
 
     def ask(self, request: str) -> str:
         """Handle one request to the end (blocking): think, act, answer."""
+        self.task, self._unsure = request, ""
         self.trust_task = bool(NO_ASKING.search(request))
         if self.trust_task:
             self.log(f"{my_name()} won't ask until this is done. Say \u201c{my_name()}, ask me\u201d to change that.")
@@ -112,7 +125,7 @@ class Session:
         if self.computer.stop_event.is_set():
             self.presence.state("oops", reply)
             return reply
-        self.last_reply = reply
+        self.history.append((self.task, reply))
         self.reply(reply)
         if self.queued:
             threading.Thread(target=self.ask, args=(self.queued.pop(0),), daemon=True).start()
@@ -148,11 +161,25 @@ class Session:
         """Handle "keep going" or "ask me" said mid-task. Returns False for anything else."""
         if ASK_AGAIN.search(text):
             self.ask_again()
-        elif KEEP_GOING.search(text) and not NO.match(text):
+        elif CARRY_ON.search(text) and not STOP.match(text):
             self.keep_going()
         else:
             return False
         return True
+
+    def take(self, request: str) -> None:
+        """Act on something said or typed to Squawl."""
+        busy = self.busy.is_set()
+        new_pace = pace.change(self.computer.gap, request)
+        if STOP_NOW.match(request) or (busy and STOP.match(request) and not CARRY_ON.search(request)):
+            self.stop()
+        elif new_pace:
+            label, self.computer.gap = new_pace
+            self._note(f"Okay, my pace is {label} now.")
+        elif not busy:
+            threading.Thread(target=self.ask, args=(request,), daemon=True).start()
+        elif not self.while_busy(request):
+            self.later(request)
 
     def _note(self, text: str) -> None:
         self.log(text)
@@ -214,43 +241,77 @@ class Session:
         self.presence.state("oops", "Stopped.")
 
     # ---- listening -------------------------------------------------------------------------------
-    def hear(self, text: str) -> None:
-        """Handle one thing the microphone heard."""
+    def hear(self, text: str, started: float | None = None) -> None:
+        """Handle one thing the microphone heard. `started` is when they began to speak:
+        by now they've finished, paused and been transcribed, which takes a while."""
         if self.awaiting.is_set():  # Squawl asked a yes/no question: this is the answer
             self.presence.heard(text, True)
             self.log(f"you> {text}")
             self.answer(text)
             return
+        in_window = (time.monotonic() if started is None else started) < self.followup_until
+        called, self._called = self._called and in_window, False
+        unsure, self._unsure = self._unsure if in_window else "", ""
         forced = self.listener.take_forced() if self.listener else False
-        followup = forced or time.monotonic() < self.followup_until
-        judge = (lambda heard: self.judge(heard, self.last_reply)) if self.judge else None
+        named, request = check(text)
+        if named or called or forced:
+            self._for_me(text, request)
+        elif unsure and (YES.match(text) or NO.match(text)):
+            if YES.match(text):
+                self._for_me(unsure, unsure)
+            else:
+                self._not_for_me(unsure)
+        elif self.busy.is_set():
+            if STOP_NOW.match(text) or NAMELESS.match(text) or pace.change(0, text):
+                self._for_me(text, text)
+            else:  # in the background, so "stop" is still heard while the model decides
+                threading.Thread(target=self._judge, args=(text, True), daemon=True).start()
+        elif in_window:
+            self._judge(text, False)
+        else:
+            self._not_for_me(text)
+
+    def _context(self) -> str:
+        """What the judge needs to know: the last few exchanges and the current task."""
+        lines = [f"User: {asked[:300]}\n{my_name()}: {reply[-300:]}" for asked, reply in self.history]
+        if self.busy.is_set():
+            lines.append(f"User: {self.task[:300]}\n({my_name()} is working on this now.)")
+        return "\n".join(lines) or "(none yet)"
+
+    def _judge(self, text: str, mid_task: bool) -> None:
         try:
-            addressed, request = check(text, followup=followup and not forced, judge=judge)
+            # Without a judge, assume a reply is a reply and mid-task talk isn't.
+            meant = self.judge(text, self._context()) if self.judge else not mid_task
         except Exception as exc:
             self.log(f"squawl: couldn't check who that was for ({exc}); ignoring it")
-            addressed, request = False, text
-        addressed = addressed or forced
-        self.presence.heard(text, addressed)
-        if not addressed:
-            self.log(f"(heard, not for {my_name()}) {text}")
-            if not self.busy.is_set():
-                self.presence.state("ignored")
-            return
-        self.log(f"you> {text}")
-        if STOP.match(request) or (self.busy.is_set() and STOP.search(request)):
-            self.stop()
-            return
-        if self.busy.is_set():
-            if not self.while_busy(request):
-                self.later(request)
-            return
-        if not request:  # just "Hey Squawl"
-            self.presence.state("wake")
+            meant = False
+        if meant:
+            self._for_me(text, text)
+        elif meant is None and not mid_task:
+            self.presence.state("asking", "Was that for me?")
+            self._note("Was that for me?")
+            self._unsure = text
             self.followup_until = time.monotonic() + FOLLOWUP_SECONDS
+        else:
+            self._not_for_me(text)
+
+    def _for_me(self, text: str, request: str) -> None:
+        self.presence.heard(text, True)
+        self.log(f"you> {text}")
+        if request:
+            self.take(request)
             return
-        threading.Thread(target=self.ask, args=(request,), daemon=True).start()
+        self._called = True  # just "Hey Squawl"
+        self.followup_until = time.monotonic() + FOLLOWUP_SECONDS
+        self.presence.state("wake")
+
+    def _not_for_me(self, text: str) -> None:
+        self.presence.heard(text, False)
+        self.log(f"(heard, not for {my_name()}) {text}")
+        if not self.busy.is_set():
+            self.presence.state("ignored")
 
     def listen_forever(self) -> None:
         self.presence.state("idle")
         for text in self.listener.utterances():
-            self.hear(text)
+            self.hear(text, self.listener.started)

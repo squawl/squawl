@@ -13,3 +13,24 @@ entering passwords), stop and ask instead of doing it."""
 def system_prompt() -> str:
     """The system prompt, with the name the user gave their Squawl."""
     return SYSTEM_PROMPT.format(name=name())
+
+
+# Squawl's own tools, next to the model's computer tool. `Computer.run` handles them by name.
+TOOLS = [{
+    "name": "click_points",
+    "description": (
+        "Click many points in one go, in order. Much faster than separate clicks. Use it when you already "
+        "know every position from the last screenshot and no click moves the others: cells in a grid, a list "
+        "of checkboxes, dots to paint. Coordinates are pixels in that screenshot. Take a new screenshot "
+        "afterwards to check the result."),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "points": {"type": "array", "description": "Up to 500 [x, y] positions",
+                       "items": {"type": "array", "items": {"type": "number"}}},
+            "button": {"type": "string", "enum": ["left", "right", "middle"], "description": "Default left"},
+        },
+        "required": ["points"],
+    },
+}]
+TOOL_NAMES = {tool["name"] for tool in TOOLS}

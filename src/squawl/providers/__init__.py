@@ -78,31 +78,42 @@ def default_model(provider: str) -> str:
     return DEFAULT_MODEL
 
 
-JUDGE_PROMPT = """You decide whether a voice assistant named {name} should respond.
-{name} just said: "{reply}"
-Then its microphone heard: "{heard}"
-Was that spoken to {name} (a reply or request to {name}), or to someone else / background talk?
-Answer with one word: yes or no."""
+JUDGE_PROMPT = """You decide whether something a microphone picked up was said to a voice assistant named {name}.
+
+Recent conversation:
+{context}
+
+The microphone then heard: "{heard}"
+
+People answer, correct and add to their requests without saying the assistant's name. They also
+talk to others in the room, talk to themselves and play videos.
+Was it said to {name}? Answer with one word: yes, no or unsure."""
+
+
+def verdict(answer: str) -> bool | None:
+    """The judge's answer: yes, no, or None when it can't tell."""
+    word = answer.strip().lower()
+    return True if word.startswith("yes") else None if word.startswith("unsure") else False
 
 
 def create_judge(provider: str, model: str):
-    """Return judge(heard, last_reply) -> bool: was `heard` meant for Squawl?
-    Used only in the few seconds after Squawl speaks, and only for speech without Squawl's name."""
+    """Return judge(heard, context) -> was `heard` meant for Squawl? None means it can't tell.
+    Only for speech without the name, right after Squawl speaks or while it works."""
     key = api_key(provider)
     if provider == "anthropic":
         import anthropic
 
         client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
 
-        def judge(heard: str, reply: str) -> bool:
+        def judge(heard: str, context: str) -> bool | None:
             msg = client.messages.create(
                 model=model, max_tokens=2000, output_config={"effort": "low"},
-                messages=[{"role": "user", "content": JUDGE_PROMPT.format(name=name(), reply=reply[-600:], heard=heard)}],
+                messages=[{"role": "user", "content": JUDGE_PROMPT.format(name=name(), context=context, heard=heard)}],
             )
             if msg.stop_reason == "refusal":
                 return False
             text = "".join(b.text for b in msg.content if b.type == "text")
-            return text.strip().lower().startswith("yes")
+            return verdict(text)
 
         return judge
     if provider == "openai":
@@ -110,10 +121,10 @@ def create_judge(provider: str, model: str):
 
         client = openai.OpenAI(api_key=key)
 
-        def judge(heard: str, reply: str) -> bool:
+        def judge(heard: str, context: str) -> bool | None:
             r = client.responses.create(model=model, reasoning={"effort": "low"},
-                                        input=JUDGE_PROMPT.format(name=name(), reply=reply[-600:], heard=heard))
-            return r.output_text.strip().lower().startswith("yes")
+                                        input=JUDGE_PROMPT.format(name=name(), context=context, heard=heard))
+            return verdict(r.output_text)
 
         return judge
     raise ValueError(provider)

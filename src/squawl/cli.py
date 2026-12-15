@@ -13,18 +13,20 @@ import os
 import sys
 import threading
 
-from . import __version__, config, hotkeys, name
+from . import __version__, config, hotkeys, name, pace
 from .backends import detect
 from .computer import Computer
 from .presence import Presence
 from .providers import PROVIDERS, create_agent, create_judge, default_model, detect_provider
-from .session import Session, parse_answer
-from .voice.addressed import STOP
+from .session import Session, describe, parse_answer
+from .voice.addressed import strip_name
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
 
 
 def _describe(name: str, args: dict) -> str:
+    if name == "click_points":
+        return describe(name, args)
     return f"{name} {json.dumps(args)}" if args else name
 
 
@@ -36,12 +38,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mic-test", action="store_true", help="check your microphone: shows your level and what Squawl hears")
     parser.add_argument("--no-overlay", action="store_true", help="don't show Squawl on the screen")
     parser.add_argument("--name", help="what you call your Squawl, e.g. 'Pixel' (default: $SQUAWL_NAME, else Squawl)")
-    parser.add_argument("--color", default=os.environ.get("SQUAWL_COLOR"), help="Squawl's color, e.g. '#FF7EB6' (default: $SQUAWL_COLOR)")
+    parser.add_argument("--color", help="Squawl's color, e.g. '#FF7EB6' (default: $SQUAWL_COLOR)")
     parser.add_argument("--auto", action="store_true", help="don't ask before each action (use with care)")
     parser.add_argument("--provider", choices=PROVIDERS, help="which AI to use (default: $SQUAWL_PROVIDER, else whichever key is set)")
     parser.add_argument("--model", help="model name (default: $SQUAWL_MODEL, else depends on the provider)")
     parser.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     parser.add_argument("--fast", action="store_true", help="Claude fast mode: quicker replies, costs 2x (good for demos)")
+    parser.add_argument("--pace", help="how fast Squawl works: calm, normal, fast, or the most clicks per second, e.g. 20 "
+                                       "(default: $SQUAWL_PACE, else normal)")
     parser.add_argument("--max-steps", type=int, default=60)
     parser.add_argument("--version", action="version", version=f"squawl {__version__}")
     args = parser.parse_args(argv)
@@ -50,8 +54,14 @@ def main(argv: list[str] | None = None) -> int:
     config.legacy()  # SAL_ variables from before the rename
     if args.name:
         os.environ["SQUAWL_NAME"] = args.name
+    args.color = args.color or os.environ.get("SQUAWL_COLOR")
     if args.mic_test:
         return mic_test()
+    try:
+        args.pace = pace.parse(args.pace or os.environ.get("SQUAWL_PACE") or "normal")
+    except ValueError as exc:
+        print(f"squawl: {exc}", file=sys.stderr)
+        return 1
 
     try:
         provider = args.provider or detect_provider()
@@ -96,6 +106,7 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
         return ok
 
     computer = Computer(backend, confirm=None if args.auto else confirm, presence=presence)
+    computer.gap = args.pace
     presence.device(backend.kind)
     extra = {}
     chat = None  # the Session, once a chat starts: questions are then asked and answered through it
@@ -231,12 +242,7 @@ def _typed(session: Session, background: bool) -> int:
             return 0
         if not text:
             continue
-        if session.busy.is_set() and STOP.match(text):
-            session.stop()
-        elif session.busy.is_set():
-            session.while_busy(text) or session.later(text)
-        else:
-            threading.Thread(target=session.ask, args=(text,), daemon=True).start()
+        session.take(strip_name(text) or text)
 
 
 if __name__ == "__main__":

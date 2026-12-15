@@ -14,6 +14,7 @@ import queue
 import shutil
 import subprocess
 import threading
+import time
 from collections import deque
 from typing import Iterator
 
@@ -81,6 +82,7 @@ class Listener:
 
         self.paused = threading.Event()  # set while Squawl is talking, so it doesn't hear itself
         self.level = 0.0  # current loudness 0..1, for the overlay
+        self.started = 0.0  # when the current sentence began (time.monotonic)
         self._forced = threading.Event()
         self._closed = threading.Event()
 
@@ -160,6 +162,8 @@ def segment(frames: "queue.Queue[np.ndarray]", listener: Listener) -> Iterator[n
             if loud >= 3:
                 speech = list(pre)
                 quiet = 0
+                # Frames still in the queue arrived while we were busy transcribing.
+                listener.started = time.monotonic() - (len(pre) + frames.qsize()) * FRAME / RATE
             continue
         speech.append(f)
         quiet = quiet + 1 if rms < threshold else 0

@@ -44,3 +44,16 @@ def test_stop_mid_task_keeps_history_valid():
     last = agent.messages[-1]
     assert last["role"] == "user"
     assert [r["tool_use_id"] for r in last["content"]] == ["t1", "t2"]  # every open call is answered
+
+
+def test_own_tool_results_do_not_name_the_toolset():
+    call = NS(type="tool_use", id="t1", name="click_points", input={"points": [[5, 5], [9, 9]]})
+    acting = NS(content=[call, tool_use("t2")], stop_reason="tool_use")
+    done = NS(content=[NS(type="text", text="Done.")], stop_reason="end_turn")
+    backend = FakeBackend()
+    agent = ClaudeAgent(computer=Computer(backend), client=FakeClient([acting, done]), on_text=lambda t: None)
+    agent.ask("click things")
+    own, member = agent.messages[2]["content"]
+    assert "toolset_name" not in own and "is_error" not in own
+    assert member["toolset_name"] == "computer"
+    assert len([c for c in backend.calls if c[0] == "click"]) == 3

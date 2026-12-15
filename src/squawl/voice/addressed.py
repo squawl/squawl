@@ -1,13 +1,9 @@
-"""Is this sentence for Squawl?
+"""Was Squawl's name said?
 
-1. It starts with or contains its name ("Hey Squawl, ...", "..., Squawl?"): yes.
-   If you've named yours (SQUAWL_NAME, e.g. "Pixel"), that name works, and "Squawl"
-   always works too. Near-misses right after "hey" count ("hey pixle"), because
-   speech recognition spells unusual names in creative ways.
-2. It just answered and is in its short follow-up window: ask the model, because
-   people reply without the name ("yes, do it") but also talk to someone else
-   ("want dinner at 7?").
-3. Otherwise: no, and it's never sent anywhere.
+"Hey Squawl, ..." or the name anywhere in the sentence counts. If you've named yours
+(SQUAWL_NAME, e.g. "Pixel"), that name works, and "Squawl" always works too. Near-misses
+right after "hey" count ("hey pixle"), because speech recognition spells unusual names
+in creative ways. What happens without the name is up to squawl.session.
 """
 
 from __future__ import annotations
@@ -15,7 +11,6 @@ from __future__ import annotations
 import difflib
 import functools
 import re
-from typing import Callable
 
 from .. import name
 
@@ -25,6 +20,8 @@ SQUAWL = ["squawl", "squall", "squawk", "squal", "skwal", "quall"]
 SQUAWL_HEY_ONLY = ["school"]
 _GREETING = r"(?:hey|hi|hello|ok|okay|yo)"
 STOP = re.compile(r"^\W*(?:stop|cancel|halt|never ?mind|abort)\b", re.I)
+# Nothing but a stop. Mid-task this works without the name.
+STOP_NOW = re.compile(r"^\W*(?:stop|cancel|halt|never ?mind|abort)(?:\s+(?:it|that|now|please|stop))*\W*$", re.I)
 
 
 @functools.lru_cache(maxsize=8)
@@ -66,8 +63,8 @@ def strip_name(text: str) -> str:
     return text[end:].lstrip(" ,.!?").strip() if end is not None else text
 
 
-def check(text: str, followup: bool = False, judge: Callable[[str], bool] | None = None) -> tuple[bool, str]:
-    """Return (meant_for_squawl, request). The request has a leading "Hey <name>" removed;
+def check(text: str) -> tuple[bool, str]:
+    """Return (name was said, request). The request has a leading "Hey <name>" removed;
     it's empty if you only said the name."""
     text = text.strip()
     leading, anywhere, _ = _patterns(name())
@@ -75,8 +72,4 @@ def check(text: str, followup: bool = False, judge: Callable[[str], bool] | None
     end = m.end() if m else _near_miss(text)
     if end is not None:
         return True, text[end:].lstrip(" ,.!?").strip()
-    if anywhere.search(text):
-        return True, text
-    if followup:
-        return (judge(text) if judge else True), text
-    return False, text
+    return bool(anywhere.search(text)), text

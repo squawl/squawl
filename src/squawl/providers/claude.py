@@ -9,7 +9,7 @@ from typing import Any, Callable
 import anthropic
 
 from ..computer import Computer, Stopped
-from .common import system_prompt
+from .common import TOOL_NAMES, TOOLS, system_prompt
 
 DEFAULT_MODEL = "claude-opus-5-5"
 
@@ -54,11 +54,19 @@ class ClaudeAgent:
         last = self.messages[-1]
         if last["role"] != "assistant":
             return
-        ids = [b.id for b in last["content"] if getattr(b, "type", None) == "tool_use"]
-        if ids:
+        calls = [b for b in last["content"] if getattr(b, "type", None) == "tool_use"]
+        if calls:
             self.messages.append({"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": i, "toolset_name": "computer",
-                 "content": [{"type": "text", "text": note}], "is_error": True} for i in ids]})
+                self._result(b, [{"type": "text", "text": note}], is_error=True) for b in calls]})
+
+    @staticmethod
+    def _result(call: Any, content: list[dict[str, Any]], is_error: bool = False) -> dict[str, Any]:
+        result: dict[str, Any] = {"type": "tool_result", "tool_use_id": call.id, "content": content}
+        if getattr(call, "toolset_name", None):  # results must name the toolset the call came from
+            result["toolset_name"] = call.toolset_name
+        if is_error:
+            result["is_error"] = True
+        return result
 
     def _loop(self) -> None:
         extra: dict[str, Any] = {"speed": "fast"} if self.fast else {}
@@ -68,7 +76,7 @@ class ClaudeAgent:
                 model=self.model,
                 max_tokens=64000,
                 system=system_prompt(),
-                tools=[{"type": "computer_toolset_20260801"}],
+                tools=[{"type": "computer_toolset_20260801"}, *TOOLS],
                 thinking={"type": "adaptive", "display": "updates"},
                 output_config={"effort": self.effort},
                 cache_control={"type": "ephemeral"},
@@ -109,25 +117,8 @@ class ClaudeAgent:
 
     def _run_tool(self, block: Any) -> dict[str, Any]:
         toolset = getattr(block, "toolset_name", None)
-        if toolset != "computer":
-            result: dict[str, Any] = {
-                "type": "tool_result",
-                "tool_use_id": block.id,
-                "content": [{"type": "text", "text": f"Unknown tool: {block.name}"}],
-                "is_error": True,
-            }
-            if toolset:
-                result["toolset_name"] = toolset
-            return result
-
+        if toolset != "computer" and (toolset or block.name not in TOOL_NAMES):
+            return self._result(block, [{"type": "text", "text": f"Unknown tool: {block.name}"}], is_error=True)
         self.on_action(block.name, dict(block.input))
         outcome = self.computer.run(block.name, dict(block.input))
-        result = {
-            "type": "tool_result",
-            "tool_use_id": block.id,
-            "toolset_name": "computer",
-            "content": outcome.content,
-        }
-        if outcome.is_error:
-            result["is_error"] = True
-        return result
+        return self._result(block, outcome.content, outcome.is_error)

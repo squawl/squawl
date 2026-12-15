@@ -18,6 +18,7 @@ from typing import Any, Callable
 from PIL import Image
 
 from .backends.base import Backend
+from .pace import PACES
 from .presence import Presence
 
 # Image limits for models that take the computer toolset: at most 2,576 px on
@@ -31,7 +32,8 @@ READ_ONLY = {"screenshot", "zoom", "cursor_position", "wait"}
 # Calls that change nothing; no need to ask either.
 HARMLESS = READ_ONLY | {"mouse_move"}
 KEYBOARD = {"type", "key", "hold_key"}
-CLICKS = {"left_click", "right_click", "middle_click", "double_click", "triple_click", "left_click_drag"}
+CLICKS = {"left_click", "right_click", "middle_click", "double_click", "triple_click", "left_click_drag", "click_points"}
+MAX_POINTS = 500  # per click_points call
 # Squawl holds its next action until you've left the keyboard and mouse alone this long.
 YOUR_TURN = 1.0
 
@@ -74,6 +76,7 @@ class Computer:
         self.backend = backend
         self.confirm = confirm
         self.presence = presence or Presence()
+        self.gap = PACES["normal"]  # seconds between actions, see squawl.pace
         self.stop_event = threading.Event()  # set it to stop Squawl before its next action
         sw, sh = backend.screen_size()
         self.view_w, self.view_h = fit_size(sw, sh)
@@ -94,7 +97,7 @@ class Computer:
         return self._grab().resize((self.view_w, self.view_h), Image.LANCZOS)
 
     def _target(self, a: dict[str, Any]) -> tuple[int, int] | None:
-        coord = a.get("coordinate") or a.get("start_coordinate")
+        coord = a.get("coordinate") or a.get("start_coordinate") or next(iter(a.get("points") or []), None)
         return self._to_screen(coord) if coord else None
 
     # ---- sharing the device with a person ---------------------------------------------------------
@@ -111,6 +114,11 @@ class Computer:
             return False
         # Squawl's own input resets the idle clock too, so only count input since then.
         return idle < YOUR_TURN and idle + 0.25 < time.monotonic() - self._last_input
+
+    def _rest(self, until: float) -> None:
+        """Wait for the next action's turn, unless you stop Squawl first."""
+        if self.stop_event.wait(max(0.0, until - time.monotonic())):
+            raise Stopped()
 
     def _wait_for_you(self) -> None:
         told = False
@@ -129,12 +137,15 @@ class Computer:
     def run(self, name: str, args: dict[str, Any]) -> ActionResult:
         if self.stop_event.is_set():
             raise Stopped()
+        if name == "click_points" and (problem := self._points_problem(args.get("points"))):
+            return ActionResult([{"type": "text", "text": problem}], is_error=True)
         if name not in READ_ONLY:
             self.presence.action(name, self._target(args))
         if self.confirm and name not in HARMLESS and not self.confirm(name, args):
             return ActionResult([{"type": "text", "text": "The user declined this action."}], is_error=True)
         if name in READ_ONLY:
             return self._try(name, args)
+        self._rest(self._last_input + self.gap)
         self._wait_for_you()
         if name in KEYBOARD:
             self._back_to_work()
@@ -142,15 +153,44 @@ class Computer:
             return self._try(name, args)
         finally:
             self._last_input = time.monotonic()
-            if name in CLICKS:
+            if self.home and name in CLICKS:
                 time.sleep(0.1)  # let the window manager move focus first
                 self.work = self.backend.active_window()
 
     def _try(self, name: str, args: dict[str, Any]) -> ActionResult:
         try:
             return self._run(name, args)
+        except Stopped:
+            raise
         except Exception as exc:  # report failures to the model instead of crashing the loop
             return ActionResult([{"type": "text", "text": f"{type(exc).__name__}: {exc}"}], is_error=True)
+
+    def _points_problem(self, points: Any) -> str:
+        """What's wrong with a click_points list, if anything."""
+        if not isinstance(points, list) or not 0 < len(points) <= MAX_POINTS:
+            return f"points must be a list of 1 to {MAX_POINTS} [x, y] positions"
+        try:
+            inside = all(0 <= x < self.view_w and 0 <= y < self.view_h for x, y in points)
+        except (TypeError, ValueError):
+            return "every point must be [x, y]"
+        return "" if inside else f"every point must be inside the {self.view_w}x{self.view_h} screenshot"
+
+    def _click_points(self, points: list[list[int | float]], button: str) -> ActionResult:
+        """Click many points in order, as fast as the pace allows."""
+        b, hold = self.backend, self.backend.press_seconds
+        start = turn = time.monotonic()
+        try:
+            for point in points:
+                self._rest(turn)
+                b.press_seconds = min(hold, self.gap / 4)
+                b.move(*self._to_screen(point))
+                b.click(button)
+                turn += self.gap  # read each time, so "slow down" works halfway through
+        finally:
+            b.press_seconds = hold
+        took = time.monotonic() - start
+        return ActionResult([{"type": "text", "text": f"Clicked {len(points)} points in {took:.2f} s."}])
+
     def _run(self, name: str, a: dict[str, Any]) -> ActionResult:
         b = self.backend
         ok = ActionResult([{"type": "text", "text": "OK"}])
@@ -171,6 +211,9 @@ class Computer:
             count = {"double_click": 2, "triple_click": 3}.get(name, 1)
             b.click(button, count, _mods(a.get("text")))
             return ok
+
+        if name == "click_points":
+            return self._click_points(a["points"], a.get("button", "left"))
 
         if name == "left_click_drag":
             mods = _mods(a.get("text"))

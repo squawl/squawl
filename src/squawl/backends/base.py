@@ -21,6 +21,9 @@ class Backend(ABC):
     # ("computer" -> screen, "phone" -> phone, "home" -> light bulb), so a new
     # device type only needs a backend that sets this.
     kind: str = "computer"
+    # How long a click is held down, and how long the pointer rests before it. Some apps
+    # miss shorter ones. Squawl lowers it when it clicks many points quickly.
+    press_seconds: float = 0.01
 
     @abstractmethod
     def screen_size(self) -> tuple[int, int]:

@@ -8,13 +8,14 @@ squawl.computer and the platform backends.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
 import openai
 
 from ..computer import Computer, Stopped
-from .common import system_prompt
+from .common import TOOL_NAMES, TOOLS, system_prompt
 
 DEFAULT_MODEL = "gpt-6.2-sol"
 
@@ -31,6 +32,8 @@ _KEYS = {
 }
 _MODIFIERS = {"ctrl", "alt", "shift", "super"}
 PIXELS_PER_WHEEL_CLICK = 100
+_FUNCTIONS = [{"type": "function", "name": t["name"], "description": t["description"],
+               "parameters": t["input_schema"], "strict": False} for t in TOOLS]
 # Squawl's effort levels -> OpenAI reasoning effort.
 _EFFORT = {"low": "low", "medium": "medium", "high": "high", "xhigh": "high", "max": "high"}
 
@@ -132,7 +135,7 @@ class OpenAIAgent:
             response = self.client.responses.create(
                 model=self.model,
                 instructions=system_prompt(),
-                tools=[{"type": "computer"}],
+                tools=[{"type": "computer"}, *_FUNCTIONS],
                 input=next_input,
                 previous_response_id=self.previous_response_id,
                 reasoning={"effort": _EFFORT[self.effort], "summary": "auto"},
@@ -155,6 +158,8 @@ class OpenAIAgent:
                     if output is None:
                         return
                     outputs.append(output)
+                elif data["type"] == "function_call":
+                    outputs.append(self._run_function(data))
 
             if response.status not in ("completed", None):
                 self._say(f"I stopped: the response status was {response.status}.")
@@ -164,6 +169,18 @@ class OpenAIAgent:
             next_input = outputs
 
         self._say(f"I stopped after {self.max_steps} steps.")
+
+    def _run_function(self, call: dict[str, Any]) -> dict[str, Any]:
+        try:
+            if call["name"] not in TOOL_NAMES:
+                raise ValueError(f"Unknown tool: {call['name']}")
+            args = json.loads(call["arguments"])
+        except ValueError as exc:
+            text = str(exc)
+        else:
+            self.on_action(call["name"], args)
+            text = self.computer.run(call["name"], args).content[0]["text"]
+        return {"type": "function_call_output", "call_id": call["call_id"], "output": text}
 
     def _run_call(self, call: dict[str, Any]) -> dict[str, Any] | None:
         checks = call.get("pending_safety_checks") or []

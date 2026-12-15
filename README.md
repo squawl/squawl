@@ -33,9 +33,9 @@ squawl --voice                                         # talk and hear answers
 
 Squawl asks before every action. Say or type yes or no. "Keep going" approves the rest of the task, and adding "don't ask" to a request skips the questions for that task. "Squawl, ask me" brings them back. `--auto` never asks.
 
-You can keep typing or talking while it works. New requests wait their turn, and Squawl pauses while you use the keyboard or mouse, then returns to its own window.
+You can keep typing or talking while it works. New requests wait their turn, and Squawl pauses while you use the keyboard or mouse, then returns to its own window. "Slow down" and "speed up" change its pace.
 
-**Voice.** Speech is transcribed on your device, and only requests meant for Squawl reach the model. After an answer you have 8 seconds to reply without its name. "Squawl, stop" or Ctrl+Alt+X stops it from any app. Mic trouble? Run `squawl --mic-test`.
+**Voice.** Speech is transcribed on your device and the audio never leaves it. Say "Hey Squawl" to start. You don't need the name for 8 seconds after an answer, or while it works. In those moments the model reads what you said to decide whether it was for Squawl. If it can't tell after an answer, Squawl asks. "Stop" or Ctrl+Alt+X stops it mid-task. Mic trouble? Run `squawl --mic-test`.
 
 **On screen.** Squawl floats over your windows, out of the way of clicks and hidden from its own screenshots. Its eye follows your pointer, so "what's this?" works. Rename and recolor it with `--name Pixel --color "#FF7EB6"`.
 
@@ -46,6 +46,7 @@ You can keep typing or talking while it works. New requests wait their turn, and
 | `--provider` | `anthropic` or `openai` (default: whichever key is set) |
 | `--model` | Default `claude-opus-5-5` or `gpt-6.2-sol` |
 | `--effort` | `low` to `max` (default `high`) |
+| `--pace` | `calm`, `normal`, `fast`, or the most clicks per second, like `20` |
 | `--fast` | Claude fast mode, quicker at twice the price |
 
 Every setting has an environment variable too. See the [setup guide](https://squawl.ai/setup.html#settings).

@@ -1,9 +1,13 @@
 import math
+import threading
+import time
 
+import pytest
 from PIL import Image
 
 from squawl.backends.base import Backend
-from squawl.computer import MAX_LONG_EDGE, MAX_VISUAL_TOKENS, Computer, fit_size
+from squawl import pace
+from squawl.computer import MAX_LONG_EDGE, MAX_VISUAL_TOKENS, Computer, Stopped, fit_size
 
 
 class FakeBackend(Backend):
@@ -169,3 +173,53 @@ def test_squawl_does_not_wait_on_its_own_input():
     c.run("key", {"text": "a"})
     b.idle = 0.0  # the idle clock just saw Squawl's own key press
     assert not c._you_are_busy()
+
+
+# ---- Pace and many clicks ------------------------------------------------------------------------
+def test_pace_values():
+    assert pace.parse("Fast") == 0 and pace.parse("20") == 0.05
+    for bad in ("quick", "0", "-3", "nan", "inf"):
+        with pytest.raises(ValueError):
+            pace.parse(bad)
+
+
+def test_pace_steps_from_a_number():
+    assert pace.change(1 / 5, "slower") == ("calm", 0.6)
+    assert pace.change(1 / 5, "speed up please") == ("normal", 0.05)
+    assert pace.change(2.0, "slow down") == ("calm", 2.0)  # already slower than calm: don't speed up
+
+
+def test_click_points_asks_once_and_clicks_them_all():
+    asked = []
+    b = FakeBackend()
+    c = Computer(b, confirm=lambda name, args: asked.append(name) or True)
+    r = c.run("click_points", {"points": [[10, 10], [20, 20], [30, 30]]})
+    assert not r.is_error and asked == ["click_points"]
+    assert [call for call in b.calls if call[0] == "move"] == [("move", *c._to_screen(p)) for p in ([10, 10], [20, 20], [30, 30])]
+    assert len([call for call in b.calls if call[0] == "click"]) == 3
+
+
+@pytest.mark.parametrize("points", [[], [[1, 1], [99999, 5]], [[-1, 0]], [[1]], "nope"])
+def test_bad_points_click_nothing(points):
+    b = FakeBackend()
+    assert Computer(b).run("click_points", {"points": points}).is_error
+    assert b.calls == []
+
+
+def test_number_caps_clicks_per_second():
+    c = Computer(FakeBackend())
+    c.gap = pace.parse("50")
+    t = time.monotonic()
+    c.run("click_points", {"points": [[1, 1]] * 11})
+    assert time.monotonic() - t >= 0.2
+
+
+def test_stop_halfway_through_many_clicks():
+    b = FakeBackend()
+    c = Computer(b)
+    c.gap = 0.05
+    threading.Timer(0.12, c.stop_event.set).start()
+    with pytest.raises(Stopped):
+        c.run("click_points", {"points": [[1, 1]] * 100})
+    assert 0 < len([call for call in b.calls if call[0] == "click"]) < 10
+    assert b.press_seconds == FakeBackend.press_seconds
