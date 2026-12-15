@@ -186,4 +186,16 @@ document.querySelectorAll("pre").forEach((pre) => {
     box.addEventListener("click", (e) => { if (e.target === box) close(); });
     addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
   }
+
+  // Tabs. "Linux / macOS" starts on yours.
+  document.querySelectorAll(".tabs").forEach((tabs) => {
+    const buttons = [...tabs.querySelectorAll("button")];
+    const pick = (btn) => buttons.forEach((b) => {
+      b.setAttribute("aria-selected", b === btn);
+      document.getElementById(b.dataset.tab).hidden = b !== btn;
+    });
+    buttons.forEach((b) => b.addEventListener("click", () => pick(b)));
+    const mac = buttons.find((b) => b.dataset.tab === "on-mac");
+    if (mac && /Mac/.test(navigator.platform) && !navigator.maxTouchPoints) pick(mac);
+  });
 })();

@@ -17,7 +17,8 @@ TALK_KEY = "<ctrl>+<alt>+<space>"
 
 
 def pretty(combo: str) -> str:
-    return "+".join(p.strip("<>").capitalize() for p in combo.split("+"))
+    names = {"alt": "Option", "cmd": "Command"} if sys.platform == "darwin" else {}
+    return "+".join(names.get(p, p.capitalize()) for p in (k.strip("<>") for k in combo.split("+")))
 
 
 def start(on_stop: Callable[[], None], on_talk: Callable[[], None] | None = None):

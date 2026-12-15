@@ -13,6 +13,7 @@ import os
 import queue
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from collections import deque
@@ -64,6 +65,13 @@ def pick_mic(wanted: str | None = None) -> str | None:
     return real[0] if real else None
 
 
+def by_name(wanted: str) -> int | None:
+    """The first microphone with this in its name."""
+    import sounddevice as sd
+
+    return next((i for i, d in enumerate(sd.query_devices()) if d["max_input_channels"] and wanted.lower() in d["name"].lower()), None)
+
+
 class Listener:
     def __init__(self, model: str | None = None, mic: str | int | None = None) -> None:
         from faster_whisper import WhisperModel
@@ -74,6 +82,8 @@ class Listener:
         self.source = None  # PipeWire/Pulse source name, when we choose one
         if isinstance(mic, str) and mic.isdigit():
             self.mic = int(mic)  # a sounddevice device number
+        elif not shutil.which("pactl"):  # macOS: choose by name, or use the one set in Sound settings
+            self.mic = by_name(mic) if mic else None
         else:
             self.source = pick_mic(mic)
             self.mic = "pulse" if self.source else None
@@ -96,6 +106,10 @@ class Listener:
             import sounddevice as sd
 
             return sd.query_devices(self.mic)["name"]
+        if sys.platform == "darwin":
+            import sounddevice as sd
+
+            return sd.query_devices(kind="input")["name"]
         return "system default"
 
     def push_to_talk(self) -> None:

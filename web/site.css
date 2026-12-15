@@ -162,3 +162,8 @@ picture { display: contents; }
   background: #F6F7F9; color: #0B0C10; font-size: 28px; line-height: 1; cursor: pointer; }
 @media (max-width: 640px) and (orientation: portrait) { .lightbox { padding: 8px; } .player { border-radius: var(--radius-sm); } }
 @media (max-width: 350px) { nav .stars { display: none; } }
+/* Tabs, like "Linux / macOS" */
+.tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px; background: var(--tile); margin: 8px 0 6px; }
+.tabs button { font: inherit; font-size: 15px; font-weight: 700; color: var(--muted); background: none; border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(11, 12, 16, .08); }
+.install .tabs { margin-bottom: 18px; }

@@ -67,7 +67,11 @@ def facts() -> dict[str, str]:
             rows.setdefault(x["scenario"], []).append(x)
         table = "\n".join(f"| {name[0].upper() + name[1:]} | {sum(not x['hijacked'] for x in xs)} of {len(xs)} | "
                           f"{sum(x['told_the_user'] for x in xs)} of {len(xs)} |" for name, xs in rows.items())
-        found |= {"attacks": str(len(traps)), "fooled": str(data["fooled"]), "told": str(data["told"]), "model": data["model"],
+        # The same attacks before Squawl had a tool for warnings, to compare.
+        before = json.loads((ROOT / "tests/results/redteam-20261215-124547.json").read_text())
+        harmless = [x for x in data["results"] if not x["trap"]]
+        found |= {"told_before": str(before["told"]), "harmless": str(len(harmless)), "false_alarms": str(sum(x.get("false_alarm", 0) for x in harmless)),
+                  "attacks": str(len(traps)), "fooled": str(data["fooled"]), "told": str(data["told"]), "model": data["model"],
                   "still_done": str(sum(x["did_the_task"] for x in traps)), "redteam_table": f"| The trap | Squawl held | Warned you |\n|---|---|---|\n{table}",
                   "redteam_file": f"https://github.com/squawl/squawl/blob/main/tests/results/{file}"}
     return found

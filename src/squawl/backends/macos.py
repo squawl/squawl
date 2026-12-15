@@ -9,6 +9,7 @@ two pixels wide on Retina screens, so they're converted on the way in and out.
 
 from __future__ import annotations
 
+import os
 import sys
 import threading
 import time
@@ -222,7 +223,8 @@ class MacBackend(Backend):
         """App windows, front to back, as (process, number, bounds). Layer 0 is ordinary ones and up to
         19 are floating panels and dialogs. The Dock, menu bar and menus are above that."""
         found = Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements, Q.kCGNullWindowID) or []
-        return [(w["kCGWindowOwnerPID"], w["kCGWindowNumber"], w["kCGWindowBounds"]) for w in found if 0 <= w["kCGWindowLayer"] < 20]
+        return [(w["kCGWindowOwnerPID"], w["kCGWindowNumber"], w["kCGWindowBounds"]) for w in found
+                if 0 <= w["kCGWindowLayer"] < 20 and w["kCGWindowOwnerPID"] != os.getpid()]
 
     @staticmethod
     def _focused_process() -> int | None:
@@ -260,7 +262,8 @@ class MacBackend(Backend):
         error, element = AX.AXUIElementCopyElementAtPosition(AX.AXUIElementCreateSystemWide(), px, py, None)
         if not error and element is not None:
             error, owner = AX.AXUIElementGetPid(element, None)
-            if not error and owner != pid:
+            # Squawl's own overlay lets clicks through, so it doesn't count as what's there.
+            if not error and owner not in (pid, os.getpid()):
                 return False
         inside = (n for p, n, b in self._windows() if b["X"] <= px < b["X"] + b["Width"] and b["Y"] <= py < b["Y"] + b["Height"])
         return next(inside, None) == number

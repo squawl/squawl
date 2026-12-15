@@ -224,7 +224,9 @@ def mic_test() -> int:
 
     listener = Listener()
     print(f"{BOLD}Microphone:{RESET} {listener.mic_name}")
-    print(f"{DIM}Pick another with SQUAWL_MIC (part of its name, from `pactl list short sources`). Ctrl+C to stop.{RESET}")
+    print(f"{DIM}Pick another with SQUAWL_MIC (part of its name{'' if sys.platform == 'darwin' else ', from `pactl list short sources`'}). Ctrl+C to stop.{RESET}")
+    if sys.platform == "darwin":
+        print(f"{DIM}If the level never moves, allow Terminal in System Settings > Privacy & Security > Microphone.{RESET}")
     print(f'Say something, like "Hey {name()}, what time is it?"\n')
 
     def meter() -> None:

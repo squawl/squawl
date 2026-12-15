@@ -23,6 +23,9 @@ class Presence:
     def progress(self, text: str) -> None:
         """A short note while Squawl works ("Opening the browser")."""
 
+    def alert(self, text: str) -> None:
+        """Something on the screen tried to trick Squawl. Stays up for a while."""
+
     def device(self, kind: str) -> None:
         """The kind of device Squawl is working on (sets its shape)."""
 

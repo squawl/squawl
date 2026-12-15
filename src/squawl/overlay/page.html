@@ -40,6 +40,7 @@
           transition: opacity .2s, transform .25s cubic-bezier(.34,1.5,.5,1), width .22s ease, visibility 0s .2s; pointer-events: none; overflow: hidden; }
   .card.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
   .card .text { padding: 16px 20px; max-height: 148px; overflow: hidden; overflow-wrap: anywhere; transition: max-height .22s ease; }
+  .card.alert { border: 3px solid var(--accent, var(--blue)); }
   .card.more .text { -webkit-mask-image: linear-gradient(#000 58%, transparent 96%); mask-image: linear-gradient(#000 58%, transparent 96%); }
   .card .hint { display: none; padding: 0 20px 12px; font-size: 12.5px; opacity: .62; }
   .card.more .hint { display: block; }
@@ -275,7 +276,7 @@ function you(text, aside = false) {
 // The reply card. The overlay lets clicks through to your apps, so the card works by pointing:
 // rest the mouse on it to open it, and move towards its top or bottom edge to scroll.
 const card = $("card"), cardText = card.querySelector(".text");
-const reply = { on: false, open: false, shownAt: 0, until: 0, over: 0, box: null };
+const reply = { stay: 0, on: false, open: false, shownAt: 0, until: 0, over: 0, box: null };
 function inline(el, text) {  // **bold** and `code`, as text nodes: a reply can quote a web page
   for (const part of text.split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
     const m = /^(\*\*|`)([^]+)\1$/.exec(part);
@@ -305,6 +306,7 @@ function openCard(open) {
   if (!open) cardText.scrollTop = 0;
 }
 function showReply(text) {
+  reply.stay = 0; card.classList.remove("alert");
   rich(cardText, text);
   openCard(false); card.classList.remove("more");
   card.classList.toggle("more", cardText.scrollHeight > cardText.clientHeight + 4);
@@ -312,7 +314,7 @@ function showReply(text) {
   Object.assign(reply, { on: true, ask: false, shownAt: now, over: 0, until: now + Math.min(90000, Math.max(8000, text.length * 65)) });
   card.classList.add("on");
 }
-function hideReply() { reply.on = reply.ask = false; card.classList.remove("on"); openCard(false); }
+function hideReply() { if (performance.now() < reply.stay) return; reply.on = reply.ask = false; card.classList.remove("on"); openCard(false); }
 function placeReply(now, dt) {
   if (!reply.on) return;
   const r = reply.box, p = pointer;
@@ -752,6 +754,10 @@ window.squawl = {
     workTarget = lastTarget = { x, y };
   },
   say: (text) => flash(text),
+  alert(text) {  // a page tried something: keep the warning up while Squawl works on
+    showReply(text); card.classList.add("alert");
+    reply.stay = performance.now() + 12000; reply.until = reply.stay + 8000;
+  },
   pointer(x, y) { pointer = { x, y, at: performance.now() }; },
   heard(text, addressed) {
     clearTimeout(youTimer); you(text, !addressed);

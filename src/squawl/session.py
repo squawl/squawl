@@ -81,6 +81,7 @@ class Session:
         self.agent, self.computer = agent, computer
         self.presence = presence or Presence()
         self.speaker, self.listener, self.judge, self.log = speaker, listener, judge, log
+        computer.on_trick = self.tricked
         self.busy = threading.Event()
         self.awaiting = threading.Event()  # Squawl asked "okay to ...?" and waits for yes/no
         self._answers: queue.Queue[str] = queue.Queue()
@@ -157,6 +158,17 @@ class Session:
         """Stop asking until the current request is done."""
         self.trust_task = True
         self._note("Okay, I'll keep going until it's done.")
+
+    def tricked(self, what: str) -> None:
+        """Something on the screen tried to give Squawl orders. Warn the user, and if they'd said
+        "keep going", go back to asking: that was before this page showed up."""
+        what = " ".join(visible(what).split())[:200]
+        asking = self.trust_task
+        self.trust_task = False
+        if asking:
+            what += " I'll ask before each step again."
+        self.presence.alert(f"**Heads up.** {what}")
+        self._note(f"Heads up. {what}")
 
     def ask_again(self) -> None:
         """Go back to asking before each step."""

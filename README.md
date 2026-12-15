@@ -11,17 +11,18 @@ An open-source AI agent that uses your devices for you, starting with your compu
 
 <a href="https://squawl.ai/#demo"><img src="https://raw.githubusercontent.com/squawl/squawl/main/web/media/demo-card.jpg" alt="Watch Squawl draw a landscape from one spoken request (2 minute video)" width="100%"></a>
 
-> Early. Linux on X11 works today, voice included. Wayland, macOS, Windows, phones and smart homes come next.
+> Early. Works on Linux (X11) and macOS, voice included. Wayland, Windows, phones and smart homes come next.
 
 ## Install
 
 ```sh
-sudo apt install xdotool xclip pipx
+sudo apt install xdotool xclip pipx   # Linux
+brew install pipx                     # macOS
 pipx install "squawl[all]"
 export SQUAWL_ANTHROPIC_API_KEY=sk-ant-...   # or SQUAWL_OPENAI_API_KEY
 ```
 
-Needs Python 3.10+. `[all]` adds voice and the on-screen mascot. Other ways to add a key are in the [setup guide](https://squawl.ai/setup.html).
+Needs Python 3.10+. `[all]` adds voice and the on-screen mascot. Other ways to add a key are in the [setup guide](https://squawl.ai/setup.html). On a Mac, also [allow Terminal](https://squawl.ai/setup.html#mac) to see the screen and use the mouse.
 
 ## Use
 
@@ -35,7 +36,7 @@ Squawl asks before every action. Say or type yes or no. Anything but a clear yes
 
 You can keep typing or talking while it works. New requests wait their turn, and Squawl pauses while you use the keyboard or mouse, then returns to its own window. "Slow down" and "speed up" change its pace.
 
-**Voice.** Speech is transcribed on your device and the audio never leaves it. Say "Hey Squawl" to start. You don't need the name for 8 seconds after an answer, or while it works. In those moments the model reads what you said to decide whether it was for Squawl. If it can't tell after an answer, Squawl asks. If you get cut off mid-sentence, it waits for the rest, then asks for it. "Stop" or Ctrl+Alt+X stops it mid-task. Squawl says the short version and shows the rest. If it mispronounces a name, add a line like `Nguyen = win` to `~/.config/squawl/say.txt`. Mic trouble? Run `squawl --mic-test`.
+**Voice.** Speech is transcribed on your device and the audio never leaves it. Say "Hey Squawl" to start. You don't need the name for 8 seconds after an answer, or while it works. In those moments the model reads what you said to decide whether it was for Squawl. If it can't tell after an answer, Squawl asks. If you get cut off mid-sentence, it waits for the rest, then asks for it. "Stop" or Ctrl+Alt+X (Ctrl+Option+X on a Mac) stops it mid-task. Squawl says the short version and shows the rest. If it mispronounces a name, add a line like `Nguyen = win` to `~/.config/squawl/say.txt`. Mic trouble? Run `squawl --mic-test`.
 
 **On screen.** Squawl floats over your windows, out of the way of clicks and hidden from its own screenshots. Its eye follows your pointer, so "what's this?" works. Point at a long reply to open it. Rename and recolor it with `--name Pixel --color "#FF7EB6"`.
 
@@ -58,7 +59,7 @@ Squawl drives your real mouse and keyboard and sends screenshots to the model.
 
 - Keep confirmations on until you trust it, and use a VM or spare account for anything risky.
 - Don't leave secrets on screen.
-- Web pages and documents can carry text meant to trick it. It asks before purchases, messages, deletions and passwords, but don't rely on that alone. Squawl can't type or click in the terminal where you answer it.
+- Web pages and documents can carry text meant to trick it. It asks before purchases, messages, deletions and passwords, but don't rely on that alone. If a page tries to give it orders, it warns you and goes back to asking. Squawl can't type or click in the terminal where you answer it.
 
 ## How it's built
 
@@ -66,8 +67,8 @@ A provider (`src/squawl/providers/`) turns a model's actions into `Computer` cal
 
 ## Roadmap
 
-- [x] Linux X11, voice, spoken confirmations, on-screen mascot
-- [ ] Wayland, macOS and Windows
+- [x] Linux X11, macOS, voice, spoken confirmations, on-screen mascot
+- [ ] Wayland and Windows
 - [ ] MCP plugins for browser, shell and files
 - [ ] Android over ADB, Home Assistant, MQTT
 

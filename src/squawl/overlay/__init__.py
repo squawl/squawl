@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -23,10 +24,11 @@ from typing import Callable, Iterator
 from ..presence import Presence
 
 PAGE = Path(__file__).with_name("page.html")
+MAC = sys.platform == "darwin"
 
 
 def available() -> bool:
-    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+    if not MAC and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         return False
     try:
         import PySide6.QtWebEngineWidgets  # noqa: F401
@@ -51,6 +53,21 @@ def ink_for(pixels) -> str:
     return "plate"
 
 
+def float_on_mac(window_id: int) -> None:
+    """What Qt can't ask for: above everything, on every desktop and over full-screen apps,
+    and never in the way of a click."""
+    import AppKit
+    import objc
+
+    window = objc.objc_object(c_void_p=window_id).window()
+    window.setLevel_(AppKit.NSStatusWindowLevel)
+    window.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces | AppKit.NSWindowCollectionBehaviorStationary
+                                  | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary | AppKit.NSWindowCollectionBehaviorIgnoresCycle)
+    window.setIgnoresMouseEvents_(True)
+    window.setHidesOnDeactivate_(False)
+    window.setHasShadow_(False)
+
+
 class OverlayPresence(Presence):
     """Thread-safe: the agent calls these from its own thread; the window lives in Qt's."""
 
@@ -72,6 +89,9 @@ class OverlayPresence(Presence):
 
     def heard(self, text: str, addressed: bool) -> None:
         self._js(f"squawl.heard({json.dumps(text)}, {json.dumps(addressed)})")
+
+    def alert(self, text: str) -> None:
+        self._js(f"squawl.alert({json.dumps(text)})")
 
     def device(self, kind: str) -> None:
         self._js(f"squawl.setDevice({json.dumps(kind)})")
@@ -101,7 +121,13 @@ def run(main: Callable[[OverlayPresence], int], color: str | None = None) -> int
     from PySide6.QtWidgets import QApplication
 
     os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-logging")
+    if MAC:  # stay a background helper: no Dock icon, no menu bar, and Terminal keeps the keyboard
+        os.environ.setdefault("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1")
     app = QApplication.instance() or QApplication([])
+    if MAC:
+        import AppKit
+
+        AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)
 
     class Bridge(QObject):
         js = Signal(str)
@@ -121,6 +147,7 @@ def run(main: Callable[[OverlayPresence], int], color: str | None = None) -> int
                                 | Qt.X11BypassWindowManagerHint)
             self.setAttribute(Qt.WA_TranslucentBackground)
             self.setAttribute(Qt.WA_ShowWithoutActivating)
+            self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
             self.setStyleSheet("background: transparent")
             self.page().setBackgroundColor(QColor(0, 0, 0, 0))
             screen = QGuiApplication.primaryScreen()
@@ -183,20 +210,24 @@ def run(main: Callable[[OverlayPresence], int], color: str | None = None) -> int
 
             if self.sampler is None:
                 self.sampler = mss.MSS() if hasattr(mss, "MSS") else mss.mss()
-            d, (ox, oy) = self.dpr, self.origin()
+            # mss counts in points on a Mac and in pixels elsewhere.
+            d, (ox, oy) = 1 if MAC else self.dpr, self.origin()
             x, y = int((box["x"] + ox) * d), int((box["y"] + oy) * d)
             w, h = max(4, int(box["w"] * d)), max(4, int(box["h"] * d))
             # Look at a ring around Squawl (not Squawl itself, which is in the way).
             pad = int(30 * d)
             region = {"left": max(0, x - pad), "top": max(0, y - pad), "width": w + 2 * pad, "height": h + 2 * pad}
             px = np.asarray(self.sampler.grab(region))[..., 2::-1]  # BGRA -> RGB
+            k = px.shape[1] / region["width"]  # two on a Retina screen
             mask = np.ones(px.shape[:2], bool)
-            mask[pad + h // 6: pad + h - h // 10, pad + w // 6: pad + w - w // 6] = False
+            mask[int((pad + h // 6) * k): int((pad + h - h // 10) * k), int((pad + w // 6) * k): int((pad + w - w // 6) * k)] = False
             mode = ink_for(px[mask].reshape(-1, 1, 3))
             self.run_js(f"squawl.setInk({json.dumps(mode)})")
 
     window = Window()
     window.show()
+    if MAC:
+        float_on_mac(int(window.winId()))
     presence = OverlayPresence(window)
     result = {"code": 0}
 
