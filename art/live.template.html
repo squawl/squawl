@@ -33,6 +33,25 @@
          color: var(--silver); font-size: .95rem; line-height: 1.35; opacity: 0; transform: translate(-50%, -100%) scale(.9);
          transition: opacity .2s, transform .25s cubic-bezier(.34,1.6,.5,1); pointer-events: none; }
   .say.on { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+  /* Replies: a few lines at first, all of it when you point at the card. */
+  .card { position: absolute; left: 0; top: 0; z-index: 6; width: max-content; max-width: min(360px, calc(100% - 32px)); border-radius: 20px;
+          background: var(--black); color: var(--silver); border: 1px solid rgba(227,231,238,.16); box-shadow: 0 14px 44px rgba(11,12,16,.34);
+          font-size: 15px; line-height: 1.5; opacity: 0; visibility: hidden; transform: translateY(8px) scale(.97); transform-origin: 80% 100%;
+          transition: opacity .2s, transform .25s cubic-bezier(.34,1.5,.5,1), width .22s ease, visibility 0s .2s; pointer-events: none; overflow: hidden; }
+  .card.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+  .card .text { padding: 16px 20px; max-height: 148px; overflow: hidden; overflow-wrap: anywhere; transition: max-height .22s ease; }
+  .card.more .text { -webkit-mask-image: linear-gradient(#000 58%, transparent 96%); mask-image: linear-gradient(#000 58%, transparent 96%); }
+  .card .hint { display: none; padding: 0 20px 12px; font-size: 12.5px; opacity: .62; }
+  .card.more .hint { display: block; }
+  .card.open { width: 580px; max-width: calc(100% - 32px); }
+  .card.open .text { max-height: var(--room, 60vh); -webkit-mask-image: none; mask-image: none; }
+  .card p, .card ul, .card ol, .card pre, .card h4 { margin: 0 0 10px; }
+  .card .text > :last-child { margin-bottom: 0; }
+  .card h4 { font-size: 16px; color: #fff; } .card b { color: #fff; }
+  .card ul, .card ol { padding-left: 22px; } .card li { margin: 3px 0; } .card li::marker { color: var(--accent, var(--blue)); }
+  .card code { font: 13px/1.5 ui-monospace, "DejaVu Sans Mono", Menlo, monospace; background: rgba(227,231,238,.13); border-radius: 6px; padding: 1px 5px; }
+  .card pre { background: rgba(227,231,238,.09); border-radius: 12px; padding: 10px 12px; white-space: pre-wrap; }
+  .card pre code { background: none; padding: 0; }
   .you { position: absolute; left: 50%; bottom: 5%; transform: translateX(-50%); z-index: 5; max-width: 80%; padding: 8px 16px;
          border-radius: 999px; background: rgba(255,255,255,.92); color: var(--black); font-size: .95rem; white-space: nowrap;
          box-shadow: 0 4px 18px rgba(0,0,0,.15); opacity: 0; transition: opacity .25s; }
@@ -87,6 +106,7 @@
       <svg viewBox="-40 -40 320 300" aria-label="Squawl"><g id="body"></g><g id="eye"></g><g id="markwrap"><g id="marks"></g></g></svg>
     </div>
     <div class="say" id="say"></div>
+    <div class="card" id="card"><div class="text"></div><div class="hint">Point here to read it all</div></div>
     <div class="you" id="you"></div>
     <div class="label" id="label">Idle</div>
   </div>
@@ -179,7 +199,7 @@ function drawEye() {
 }
 function setBody(name) { S.body = name; bodyG.innerHTML = tint(DATA.bodies[name].svg.replaceAll(C.blue, bodyColor)); drawEye(); }
 function setColor(hex) {
-  bodyColor = hex; if (!OVERLAY) localStorage.setItem("squawlColor", hex);
+  bodyColor = hex; document.documentElement.style.setProperty("--accent", hex); if (!OVERLAY) localStorage.setItem("squawlColor", hex);
   setBody(S.body);
   document.querySelectorAll("#colors .sw").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.c === hex)));
   $("pick").value = hex;
@@ -247,8 +267,75 @@ async function say(text) {
 }
 function hush() { sayEl.classList.remove("on"); }
 function you(text, aside = false) {
-  youEl.innerHTML = aside ? text : `<b>You:</b> ${text}`;
+  youEl.textContent = text;
+  if (!aside) { const b = document.createElement("b"); b.textContent = "You: "; youEl.prepend(b); }
   youEl.classList.toggle("aside", aside); youEl.classList.add("on");
+}
+
+// The reply card. The overlay lets clicks through to your apps, so the card works by pointing:
+// rest the mouse on it to open it, and move towards its top or bottom edge to scroll.
+const card = $("card"), cardText = card.querySelector(".text");
+const reply = { on: false, open: false, shownAt: 0, until: 0, over: 0, box: null };
+function inline(el, text) {  // **bold** and `code`, as text nodes: a reply can quote a web page
+  for (const part of text.split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
+    const m = /^(\*\*|`)([^]+)\1$/.exec(part);
+    if (!m) { el.append(part); continue; }
+    const tag = document.createElement(m[1] === "`" ? "code" : "b"); tag.textContent = m[2]; el.append(tag);
+  }
+}
+function rich(root, text) {
+  root.textContent = "";
+  let list = null;
+  const add = (tag, line, to = root) => { const el = document.createElement(tag); inline(el, line); to.append(el); return el; };
+  text.trim().split(/```[^\n]*\n?/).forEach((chunk, i) => {
+    if (i % 2) { const code = document.createElement("code"), pre = document.createElement("pre"); code.textContent = chunk.trimEnd(); pre.append(code); root.append(pre); list = null; return; }
+    for (const line of chunk.split("\n")) {
+      const item = /^\s*(?:[-*\u2022]|(\d+)[.)])\s+(.*)/.exec(line), head = /^#{1,6}\s+(.*)/.exec(line);
+      if (item) {
+        const kind = item[1] ? "OL" : "UL";
+        if (!list || list.tagName !== kind) { list = document.createElement(kind); if (item[1]) list.start = +item[1]; root.append(list); }
+        add("li", item[2], list);
+      } else if (line.trim()) { list = null; add(head ? "h4" : "p", head ? head[1] : line); }
+    }
+  });
+}
+function openCard(open) {
+  reply.open = open; card.classList.toggle("open", open);
+  card.querySelector(".hint").textContent = open ? "Move to the top or bottom edge to scroll" : "Point here to read it all";
+  if (!open) cardText.scrollTop = 0;
+}
+function showReply(text) {
+  rich(cardText, text);
+  openCard(false); card.classList.remove("more");
+  card.classList.toggle("more", cardText.scrollHeight > cardText.clientHeight + 4);
+  const now = performance.now();
+  Object.assign(reply, { on: true, shownAt: now, over: 0, until: now + Math.min(90000, Math.max(8000, text.length * 65)) });
+  card.classList.add("on");
+}
+function hideReply() { reply.on = false; card.classList.remove("on"); openCard(false); }
+function placeReply(now, dt) {
+  if (!reply.on) return;
+  const r = reply.box, p = pointer;
+  const over = r && p.at > reply.shownAt && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+  reply.over = over ? reply.over + dt : 0;
+  if (over) reply.until = Math.max(reply.until, now + 2500);
+  if (reply.over > .18 && !reply.open && card.classList.contains("more")) openCard(true);
+  if (reply.open && !over) openCard(false);
+  if (now > reply.until) { hideReply(); return; }
+  if (reply.open && cardText.scrollHeight > cardText.clientHeight) {
+    const y = (p.y - r.y) / r.h, push = y > .75 ? (y - .75) * 4 : y < .25 ? (y - .25) * 4 : 0;
+    cardText.scrollTop += push * 620 * dt;
+  }
+  const w = card.offsetWidth, h = card.offsetHeight, sw = stage.clientWidth, sh = stage.clientHeight, H = size().H;
+  if (!reply.open) {  // stay put while it's being read
+    reply.foot = S.y - H * 1.08; reply.mid = S.x;
+    reply.above = reply.foot - h > 12;
+  }
+  const x = Math.max(16, Math.min(sw - w - 16, reply.mid - w * .6));
+  const y = reply.above ? Math.max(12, reply.foot - h) : Math.min(sh - h - 12, S.y + 14);
+  card.style.setProperty("--room", Math.max(160, Math.min(sh * .64, (reply.above ? reply.foot : sh - S.y) - 40)) + "px");
+  card.style.left = x + "px"; card.style.top = y + "px";
+  reply.box = { x, y, w, h };
 }
 function quiet() { youEl.classList.remove("on"); }
 
@@ -566,6 +653,7 @@ function frame(now) {
   plate.style.transform = `translate(${S.x - plate.offsetWidth / 2}px, ${S.y - H * .55 - S.lift - plate.offsetWidth / 2}px)`;
   sayEl.style.left = Math.max(stage.clientWidth * .18, Math.min(stage.clientWidth * .82, S.x)) + "px";
   sayEl.style.top = (S.y - H * .95 - S.lift) + "px";
+  placeReply(now, dt);
   if (!OVERLAY && now - lastCheck > 120) { lastCheck = now; checkBackground(); }
   requestAnimationFrame(frame);
 }
@@ -621,7 +709,7 @@ play.work = async function () {
 };
 async function talk(text) {
   label("speaking"); await reset("bubble"); setEye("happy");
-  say(text.length > 240 ? text.slice(0, 237) + "\u2026" : text);
+  showReply(text);
   for (let i = 0; ; i++) {
     await tween(260, (t) => { const q = Math.sin(Math.PI * t); S.sy = 1 + .06 * q; S.sx = 1 - .04 * q; });
     setEye(i % 2 ? "happy" : "open");
@@ -642,6 +730,7 @@ function flash(text, ms = 5000) {
 window.squawl = {
   state(name, text = "") {
     working = name === "working";
+    if (["wake", "thinking", "working", "asking"].includes(name)) hideReply();
     const go = {
       idle: () => play.idle(), wake: () => play.hey().then(() => play.listening()),
       listening: () => play.listening(), thinking: () => play.thinking(), working: () => play.work(),
@@ -649,7 +738,7 @@ window.squawl = {
       done: () => play.done().then(() => play.idle()), oops: () => play.oops().then(() => play.idle()),
     }[name];
     if (go) start(go);
-    if (text && name !== "speaking") setTimeout(() => flash(text), 350);
+    if (text && name !== "speaking") setTimeout(() => flash(text, name === "asking" ? 30000 : 5000), 350);
   },
   act(x, y) {  // CSS pixels in this window, or nulls when there's no target
     if (!working) this.state("working");

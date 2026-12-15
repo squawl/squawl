@@ -25,7 +25,7 @@ DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
 
 
 def _describe(name: str, args: dict) -> str:
-    if name == "click_points":
+    if name in ("click_points", "paste_text"):
         return describe(name, args)
     return f"{name} {json.dumps(args)}" if args else name
 
@@ -46,6 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fast", action="store_true", help="Claude fast mode: quicker replies, costs 2x (good for demos)")
     parser.add_argument("--pace", help="how fast Squawl works: calm, normal, fast, or the most clicks per second, e.g. 20 "
                                        "(default: $SQUAWL_PACE, else normal)")
+    parser.add_argument("--timings", action="store_true", help="show how long each step takes, to find what's slow")
     parser.add_argument("--max-steps", type=int, default=60)
     parser.add_argument("--version", action="version", version=f"squawl {__version__}")
     args = parser.parse_args(argv)
@@ -107,6 +108,9 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
 
     computer = Computer(backend, confirm=None if args.auto else confirm, presence=presence)
     computer.gap = args.pace
+    if args.timings:
+        computer.on_timing = lambda n, model_, you, action: print(
+            f"{DIM}  {n}: model {model_:.1f} s, you {you:.1f} s, action {action:.1f} s{RESET}")
     presence.device(backend.kind)
     extra = {}
     chat = None  # the Session, once a chat starts: questions are then asked and answered through it

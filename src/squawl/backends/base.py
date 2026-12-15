@@ -75,6 +75,10 @@ class Backend(ABC):
     def activate(self, window: str) -> None:
         """Give a window keyboard focus."""
 
+    def paste(self, text: str) -> bool:
+        """Insert text at the cursor through the clipboard. False if that's not possible."""
+        return False
+
     def idle_seconds(self) -> float | None:
         """Seconds since the last keyboard or mouse input, if the platform can tell."""
         return None

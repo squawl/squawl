@@ -223,3 +223,28 @@ def test_stop_halfway_through_many_clicks():
         c.run("click_points", {"points": [[1, 1]] * 100})
     assert 0 < len([call for call in b.calls if call[0] == "click"]) < 10
     assert b.press_seconds == FakeBackend.press_seconds
+
+
+def test_long_text_can_be_stopped_halfway():
+    b = FakeBackend()
+    c = Computer(b)
+    b.type_text = lambda text: b.calls.append(("type", text)) or c.stop_event.set()
+    with pytest.raises(Stopped):
+        c.run("type", {"text": "x" * 1000})
+    assert b.calls == [("type", "x" * 100)]
+
+
+def test_paste_falls_back_to_typing():
+    b = FakeBackend()
+    r = Computer(b).run("paste_text", {"text": "a" * 250})
+    assert not r.is_error and "".join(call[1] for call in b.calls) == "a" * 250
+
+
+def test_timings_split_the_model_you_and_the_action():
+    seen = []
+    c = Computer(FakeBackend(), confirm=lambda name, args: time.sleep(0.1) or True)
+    c.on_timing = lambda *a: seen.append(a)
+    time.sleep(0.05)
+    c.run("key", {"text": "a"})
+    name, model, you, action = seen[0]
+    assert name == "key" and model >= 0.05 and you >= 0.1 and action < 0.1

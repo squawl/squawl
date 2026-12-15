@@ -31,7 +31,7 @@ MAX_VISUAL_TOKENS = 4784
 READ_ONLY = {"screenshot", "zoom", "cursor_position", "wait"}
 # Calls that change nothing; no need to ask either.
 HARMLESS = READ_ONLY | {"mouse_move"}
-KEYBOARD = {"type", "key", "hold_key"}
+KEYBOARD = {"type", "key", "hold_key", "paste_text"}
 CLICKS = {"left_click", "right_click", "middle_click", "double_click", "triple_click", "left_click_drag", "click_points"}
 MAX_POINTS = 500  # per click_points call
 # Squawl holds its next action until you've left the keyboard and mouse alone this long.
@@ -49,7 +49,7 @@ def fit_size(width: int, height: int, max_long_edge: int = MAX_LONG_EDGE) -> tup
 
 def _png_block(img: Image.Image) -> dict[str, Any]:
     buf = io.BytesIO()
-    img.save(buf, format="PNG", optimize=True)
+    img.save(buf, format="PNG", compress_level=1)  # ten times quicker than optimize=True, a bit bigger
     return {
         "type": "image",
         "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(buf.getvalue()).decode()},
@@ -77,6 +77,8 @@ class Computer:
         self.confirm = confirm
         self.presence = presence or Presence()
         self.gap = PACES["normal"]  # seconds between actions, see squawl.pace
+        self.on_timing: Callable[[str, float, float, float], None] | None = None
+        self.last_done = time.monotonic()  # when the last action finished; the model has been thinking since
         self.stop_event = threading.Event()  # set it to stop Squawl before its next action
         sw, sh = backend.screen_size()
         self.view_w, self.view_h = fit_size(sw, sh)
@@ -135,14 +137,32 @@ class Computer:
             self.backend.activate(self.work)
 
     def run(self, name: str, args: dict[str, Any]) -> ActionResult:
+        """Do one action. `on_timing`, if set, hears how long the model, you and the action took."""
         if self.stop_event.is_set():
             raise Stopped()
-        if name == "click_points" and (problem := self._points_problem(args.get("points"))):
-            return ActionResult([{"type": "text", "text": problem}], is_error=True)
+        began = allowed = time.monotonic()
+        thinking = began - self.last_done
+        try:
+            yes = self._allowed(name, args)
+            allowed = time.monotonic()
+            if not yes:
+                return ActionResult([{"type": "text", "text": "The user declined this action."}], is_error=True)
+            return self._act(name, args)
+        finally:
+            self.last_done = time.monotonic()
+            if self.on_timing:
+                self.on_timing(name, thinking, allowed - began, self.last_done - allowed)
+
+    def _allowed(self, name: str, args: dict[str, Any]) -> bool:
+        if name == "click_points" and self._points_problem(args.get("points")):
+            return True  # nothing will happen, so don't ask
         if name not in READ_ONLY:
             self.presence.action(name, self._target(args))
-        if self.confirm and name not in HARMLESS and not self.confirm(name, args):
-            return ActionResult([{"type": "text", "text": "The user declined this action."}], is_error=True)
+        return not self.confirm or name in HARMLESS or self.confirm(name, args)
+
+    def _act(self, name: str, args: dict[str, Any]) -> ActionResult:
+        if name == "click_points" and (problem := self._points_problem(args.get("points"))):
+            return ActionResult([{"type": "text", "text": problem}], is_error=True)
         if name in READ_ONLY:
             return self._try(name, args)
         self._rest(self._last_input + self.gap)
@@ -164,6 +184,12 @@ class Computer:
             raise
         except Exception as exc:  # report failures to the model instead of crashing the loop
             return ActionResult([{"type": "text", "text": f"{type(exc).__name__}: {exc}"}], is_error=True)
+
+    def _type(self, text: str) -> None:
+        for i in range(0, len(text), 100):  # in pieces, so "stop" works halfway through
+            if self.stop_event.is_set():
+                raise Stopped()
+            self.backend.type_text(text[i:i + 100])
 
     def _points_problem(self, points: Any) -> str:
         """What's wrong with a click_points list, if anything."""
@@ -250,8 +276,13 @@ class Computer:
             return ok
 
         if name == "type":
-            b.type_text(a["text"])
+            self._type(a["text"])
             return ok
+        if name == "paste_text":
+            if b.paste(a["text"]):
+                return ok
+            self._type(a["text"])
+            return ActionResult([{"type": "text", "text": "Pasting isn't available here, so it was typed instead."}])
         if name == "key":
             b.key(a["text"], int(a.get("repeat", 1)))
             return ok

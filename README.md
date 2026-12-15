@@ -16,7 +16,7 @@ An open-source AI agent that uses your devices for you, starting with your compu
 ## Install
 
 ```sh
-sudo apt install xdotool pipx
+sudo apt install xdotool xclip pipx
 pipx install "squawl[all]"
 export SQUAWL_ANTHROPIC_API_KEY=sk-ant-...   # or SQUAWL_OPENAI_API_KEY
 ```
@@ -35,9 +35,9 @@ Squawl asks before every action. Say or type yes or no. "Keep going" approves th
 
 You can keep typing or talking while it works. New requests wait their turn, and Squawl pauses while you use the keyboard or mouse, then returns to its own window. "Slow down" and "speed up" change its pace.
 
-**Voice.** Speech is transcribed on your device and the audio never leaves it. Say "Hey Squawl" to start. You don't need the name for 8 seconds after an answer, or while it works. In those moments the model reads what you said to decide whether it was for Squawl. If it can't tell after an answer, Squawl asks. "Stop" or Ctrl+Alt+X stops it mid-task. Mic trouble? Run `squawl --mic-test`.
+**Voice.** Speech is transcribed on your device and the audio never leaves it. Say "Hey Squawl" to start. You don't need the name for 8 seconds after an answer, or while it works. In those moments the model reads what you said to decide whether it was for Squawl. If it can't tell after an answer, Squawl asks. If you get cut off mid-sentence, it waits for the rest, then asks for it. "Stop" or Ctrl+Alt+X stops it mid-task. Mic trouble? Run `squawl --mic-test`.
 
-**On screen.** Squawl floats over your windows, out of the way of clicks and hidden from its own screenshots. Its eye follows your pointer, so "what's this?" works. Rename and recolor it with `--name Pixel --color "#FF7EB6"`.
+**On screen.** Squawl floats over your windows, out of the way of clicks and hidden from its own screenshots. Its eye follows your pointer, so "what's this?" works. Point at a long reply to open it. Rename and recolor it with `--name Pixel --color "#FF7EB6"`.
 
 | Option | |
 |---|---|
@@ -47,6 +47,7 @@ You can keep typing or talking while it works. New requests wait their turn, and
 | `--model` | Default `claude-opus-5-5` or `gpt-6.2-sol` |
 | `--effort` | `low` to `max` (default `high`) |
 | `--pace` | `calm`, `normal`, `fast`, or the most clicks per second, like `20` |
+| `--timings` | Show how long the model, you and each action took |
 | `--fast` | Claude fast mode, quicker at twice the price |
 
 Every setting has an environment variable too. See the [setup guide](https://squawl.ai/setup.html#settings).

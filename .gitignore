@@ -224,3 +224,7 @@ __marimo__/
 
 # Raw screen recordings stay local
 web/*.mkv
+
+# Built by art/character.py
+art/live.html
+art/preview.html

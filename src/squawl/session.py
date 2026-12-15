@@ -7,6 +7,9 @@ Who was that for? Cheapest check first:
   * Other speech in the few seconds after Squawl answers, or while it works: ask the
     model. If it can't tell, Squawl asks "Was that for me?" (not mid-task).
   * Anything else is ignored and never leaves your device.
+
+If you stop or get cut off mid-sentence ("email the report to..."), Squawl waits for the
+rest, then asks for it. It never acts on half a request.
 """
 
 from __future__ import annotations
@@ -25,6 +28,8 @@ from . import name as my_name
 from .voice.addressed import STOP, STOP_NOW, check, strip_name
 
 FOLLOWUP_SECONDS = 8.0
+# After half a sentence, wait this long for the rest before asking for it.
+REST_SECONDS = 2.5
 YES = re.compile(r"^\W*(y|yes|yeah|yep|yup|sure|ok|okay|go ahead|go for it|do it|allow|please do|go|fine|confirm)\b", re.I)
 NO = re.compile(r"^\W*(n|no|nope|nah|don'?t do|do not|stop|cancel)\b", re.I)
 # Yes, and don't ask again until this task is done.
@@ -40,6 +45,21 @@ ASK_AGAIN = re.compile(r"\b(ask me|ask first|ask before|check with me)\b", re.I)
 
 # Short enough to obey mid-task without the name.
 NAMELESS = re.compile(r"^\W*(?:(?:just )?keep going|carry on|finish it|ask me(?: first)?)\W*$", re.I)
+
+# Words a finished request doesn't end on ("open the", "email it to").
+_DANGLING = re.compile(r"\b(a|an|the|and|or|but|because|to|of|for|with|from|into|my|your|his|her|their|our|if|when|um|uh)"
+                       r"\W*$|(\.\.\.|\u2026|[,\-\u2013\u2014])\s*$", re.I)
+# Said when there's nothing to add to half a sentence.
+THATS_ALL = re.compile(r"^\W*(?:no|nope|nothing|that'?s (?:it|all)|go ahead|just that|just do (?:it|that))\b", re.I)
+
+
+def unfinished(text: str) -> bool:
+    """Does this sound like someone stopped, or was cut off, mid-sentence?"""
+    return not text.rstrip().endswith("?") and bool(_DANGLING.search(text))
+
+
+def _trim(half: str) -> str:
+    return half.rstrip(" .\u2026,-")
 
 
 def parse_answer(text: str) -> tuple[bool, bool]:
@@ -64,6 +84,7 @@ def describe(name: str, args: dict) -> str:
         "right_click": "right-click there", "middle_click": "middle-click there",
         "left_click_drag": "drag that", "left_mouse_down": "press the mouse button", "left_mouse_up": "release the mouse button",
         "click_points": f"click {len(args.get('points') or [])} spots",
+        "paste_text": f"paste {text.count(chr(10)) + 1} lines" if "\n" in text else f"paste \u201c{short}\u201d",
         "scroll": f"scroll {args.get('scroll_direction', '')}".strip(),
         "type": f"type \u201c{short}\u201d", "key": f"press {short}", "hold_key": f"hold {short}",
     }.get(name, name.replace("_", " "))
@@ -89,6 +110,8 @@ class Session:
         self.task = ""  # what Squawl is working on
         self.history: deque[tuple[str, str]] = deque(maxlen=3)  # (request, reply), for the judge
         self._called = False  # you said just "Hey Squawl": the next sentence is for it
+        self._held = ""  # half a sentence, waiting for the rest
+        self._cut = False  # the sentence being handled was interrupted
         self._unsure = ""  # what Squawl heard before asking "Was that for me?"
 
     # ---- doing things ------------------------------------------------------------------------
@@ -112,6 +135,7 @@ class Session:
             self.log(f"{my_name()} won't ask until this is done. Say \u201c{my_name()}, ask me\u201d to change that.")
         request += self.pointing_note(request)
         self.busy.set()
+        self.computer.last_done = time.monotonic()
         self.computer.stop_event.clear()
         self.presence.state("thinking")
         try:
@@ -235,15 +259,17 @@ class Session:
 
     def stop(self) -> None:
         self.queued.clear()
+        self._held = ""
         self.computer.stop_event.set()
         if self.speaker:
             self.speaker.stop()
         self.presence.state("oops", "Stopped.")
 
     # ---- listening -------------------------------------------------------------------------------
-    def hear(self, text: str, started: float | None = None) -> None:
+    def hear(self, text: str, started: float | None = None, cut: bool = False) -> None:
         """Handle one thing the microphone heard. `started` is when they began to speak:
-        by now they've finished, paused and been transcribed, which takes a while."""
+        by now they've finished, paused and been transcribed, which takes a while.
+        `cut` means they were interrupted."""
         if self.awaiting.is_set():  # Squawl asked a yes/no question: this is the answer
             self.presence.heard(text, True)
             self.log(f"you> {text}")
@@ -254,7 +280,10 @@ class Session:
         unsure, self._unsure = self._unsure if in_window else "", ""
         forced = self.listener.take_forced() if self.listener else False
         named, request = check(text)
-        if named or called or forced:
+        held, self._held, self._cut = self._held, "", cut
+        if held and in_window:
+            self._rest(held, text, request)
+        elif named or called or forced:
             self._for_me(text, request)
         elif unsure and (YES.match(text) or NO.match(text)):
             if YES.match(text):
@@ -298,12 +327,59 @@ class Session:
     def _for_me(self, text: str, request: str) -> None:
         self.presence.heard(text, True)
         self.log(f"you> {text}")
+        if request and (self._cut or unfinished(request)) and not STOP.match(request):
+            self._hold(request)
+            return
         if request:
             self.take(request)
             return
         self._called = True  # just "Hey Squawl"
         self.followup_until = time.monotonic() + FOLLOWUP_SECONDS
         self.presence.state("wake")
+
+    # ---- half sentences ---------------------------------------------------------------------------
+    def _hold(self, half: str) -> None:
+        """Keep half a sentence until the rest arrives. Never act on it alone."""
+        self._held = half
+        self.followup_until = time.monotonic() + REST_SECONDS + FOLLOWUP_SECONDS
+        if not self.busy.is_set() and not (self.listener and self.listener.paused.is_set()):
+            self.presence.state("listening", f"\u201c{half} \u2026\u201d")
+        threading.Thread(target=self._ask_for_the_rest, args=(half,), daemon=True).start()
+
+    def _ask_for_the_rest(self, half: str) -> None:
+        def settled(seconds: float) -> bool:
+            """Wait in silence. False if the rest came in the meantime."""
+            until = time.monotonic() + seconds
+            while time.monotonic() < until:
+                if self._held != half:
+                    return False
+                if self.listener and (self.listener.hearing or self.listener.paused.is_set()):
+                    until = time.monotonic() + seconds  # someone is talking: start over
+                time.sleep(0.05)
+            return self._held == half
+
+        if not settled(REST_SECONDS):
+            return
+        self.presence.state("asking", f"I heard \u201c{half}\u201d. What's the rest?")
+        self._note("I think I missed the end. What's the rest?")
+        self.followup_until = time.monotonic() + FOLLOWUP_SECONDS
+        if settled(FOLLOWUP_SECONDS):
+            self._held = ""
+            self.log(f"Never heard the rest of \u201c{half}\u201d, so I didn't start.")
+            if not self.busy.is_set():
+                self.presence.state("idle")
+
+    def _rest(self, half: str, text: str, request: str) -> None:
+        """The next thing said after half a sentence."""
+        if STOP_NOW.match(request):
+            self._for_me(text, request)
+        elif THATS_ALL.match(request):
+            self._cut = False
+            self.presence.heard(text, True)
+            self.log(f"you> {text}")
+            self.take(_trim(half))
+        else:
+            self._for_me(text, f"{_trim(half)} {request}".strip())
 
     def _not_for_me(self, text: str) -> None:
         self.presence.heard(text, False)
@@ -314,4 +390,4 @@ class Session:
     def listen_forever(self) -> None:
         self.presence.state("idle")
         for text in self.listener.utterances():
-            self.hear(text, self.listener.started)
+            self.hear(text, self.listener.started, self.listener.cut)

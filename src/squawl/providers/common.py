@@ -32,5 +32,16 @@ TOOLS = [{
         },
         "required": ["points"],
     },
+}, {
+    "name": "paste_text",
+    "description": (
+        "Insert text at the cursor in one go, by pasting. Use it for code and anything longer than a line or two: "
+        "it's instant, and editors don't re-indent it or add closing brackets the way they do while typing. "
+        "Click into the right field first, and check the result with a screenshot."),
+    "input_schema": {
+        "type": "object",
+        "properties": {"text": {"type": "string", "description": "The exact text to insert"}},
+        "required": ["text"],
+    },
 }]
 TOOL_NAMES = {tool["name"] for tool in TOOLS}

@@ -72,7 +72,7 @@ class FakeAgent:
 class FakeListener:
     def __init__(self):
         self.paused = threading.Event()
-        self.forced = False
+        self.forced = self.hearing = False
 
     def take_forced(self):
         f, self.forced = self.forced, False
@@ -472,3 +472,69 @@ def test_speed_up_the_video_is_a_task():
     s.hear("Hey Squawl, speed up the video")
     settle(s)
     assert agent.asked == ["speed up the video"] and s.computer.gap == PACES["normal"]
+
+
+# ---- Half sentences ----------------------------------------------------------------------------------
+@pytest.mark.parametrize("text,half", [
+    ("open the", True), ("email the report to", True), ("make it red and...", True), ("rename the files,", True),
+    ("turn it on", False), ("What is this for?", False), ("open my email.", False), ("log in", False),
+])
+def test_unfinished(text, half):
+    from squawl.session import unfinished
+    assert unfinished(text) is half
+
+
+def test_the_rest_is_joined_on():
+    s, agent, rec = quick(judge=never)
+    s.hear("Hey Squawl, email the report to...")
+    assert agent.asked == []
+    s.hear("Anna and say thanks")
+    settle(s)
+    assert agent.asked == ["email the report to Anna and say thanks"]
+
+
+def test_a_sentence_squawl_talked_over_is_not_acted_on():
+    s, agent, rec = quick(judge=never)
+    s.hear("Hey Squawl, delete my old", cut=True)
+    time.sleep(0.05)
+    assert agent.asked == []
+    s.hear("never mind")
+    time.sleep(0.05)
+    assert agent.asked == [] and s._held == ""
+
+
+def test_squawl_asks_for_the_rest_then_gives_up(monkeypatch):
+    monkeypatch.setattr("squawl.session.REST_SECONDS", 0.1)
+    monkeypatch.setattr("squawl.session.FOLLOWUP_SECONDS", 0.3)
+    s, agent, rec = quick(judge=never)
+    notes = []
+    s._note = notes.append
+    s.hear("Hey Squawl, open the")
+    assert wait_for(lambda: notes) and "rest" in notes[0] and "asking" in rec.states
+    assert wait_for(lambda: s._held == "")
+    assert agent.asked == []
+
+
+def test_thats_all_runs_what_was_said(monkeypatch):
+    s, agent, rec = quick(judge=never)
+    s.hear("Hey Squawl, open my browser", cut=True)
+    s.hear("that's it")
+    settle(s)
+    assert agent.asked == ["open my browser"]
+
+
+def test_segment_keeps_what_you_said_when_squawl_talks_over_you():
+    frames = queue.Queue()
+
+    class L:
+        paused, _closed, level, started, hearing, cut = threading.Event(), threading.Event(), 0.0, 0.0, False, False
+    for f in [np.zeros(FRAME, np.float32)] * 20 + [np.full(FRAME, 0.3, np.float32)] * 40:
+        frames.put(f)
+    found = []
+    t = threading.Thread(target=lambda: found.extend(segment(frames, L)), daemon=True)
+    t.start()
+    assert wait_for(lambda: frames.empty()) and L.hearing
+    L.paused.set()
+    frames.put(np.zeros(FRAME, np.float32))
+    assert wait_for(lambda: found) and L.cut
+    L._closed.set()

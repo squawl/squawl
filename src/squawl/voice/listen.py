@@ -83,6 +83,8 @@ class Listener:
         self.paused = threading.Event()  # set while Squawl is talking, so it doesn't hear itself
         self.level = 0.0  # current loudness 0..1, for the overlay
         self.started = 0.0  # when the current sentence began (time.monotonic)
+        self.hearing = False  # someone is talking, or their words are being worked out
+        self.cut = False  # the current sentence was interrupted, by Squawl talking or by its length
         self._forced = threading.Event()
         self._closed = threading.Event()
 
@@ -148,9 +150,12 @@ def segment(frames: "queue.Queue[np.ndarray]", listener: Listener) -> Iterator[n
             f = frames.get(timeout=0.5)
         except queue.Empty:
             continue
-        if listener.paused.is_set():
-            speech.clear()
-            loud = quiet = 0
+        if listener.paused.is_set():  # Squawl started talking
+            audio, speech, loud = speech, [], 0
+            if len(audio) - quiet > 20:  # over you, after more than about half a second
+                listener.cut = True
+                yield np.concatenate(audio)
+            listener.hearing, quiet = False, 0
             continue
         rms = float(np.sqrt(np.mean(f * f)))
         listener.level = min(1.0, rms * 12)
@@ -162,6 +167,7 @@ def segment(frames: "queue.Queue[np.ndarray]", listener: Listener) -> Iterator[n
             if loud >= 3:
                 speech = list(pre)
                 quiet = 0
+                listener.hearing = True
                 # Frames still in the queue arrived while we were busy transcribing.
                 listener.started = time.monotonic() - (len(pre) + frames.qsize()) * FRAME / RATE
             continue
@@ -169,7 +175,9 @@ def segment(frames: "queue.Queue[np.ndarray]", listener: Listener) -> Iterator[n
         quiet = quiet + 1 if rms < threshold else 0
         if quiet >= 26 or len(speech) > RATE * 20 // FRAME:  # ~0.8 s of quiet, or 20 s max
             audio = np.concatenate(speech)
+            listener.cut = quiet < 26
             speech, loud = [], 0
             pre.clear()
             if len(audio) > RATE * 0.4:
                 yield audio
+            listener.hearing = False

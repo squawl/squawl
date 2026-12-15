@@ -26,6 +26,19 @@ def _xdo(*args: str) -> str:
     return result.stdout
 
 
+def _clip(*args: str, selection: str = "clipboard", text: str | None = None) -> str | None:
+    """Read the clipboard, or write `text` to it. None if it holds no text."""
+    cmd = ["xclip", "-selection", selection, *args]
+    try:
+        if text is not None:  # xclip stays behind to serve the text, so don't wait on its output
+            subprocess.run(cmd, input=text.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+            return ""
+        done = subprocess.run(cmd, capture_output=True, timeout=5)
+    except subprocess.TimeoutExpired:
+        return None
+    return done.stdout.decode(errors="replace") if done.returncode == 0 else None
+
+
 def _mod_keys(modifiers: list[str] | None) -> list[str]:
     return [_MODS.get(m.lower(), m) for m in (modifiers or [])]
 
@@ -126,6 +139,23 @@ class X11Backend(Backend):
 
     def key_up(self, combo: str) -> None:
         _xdo("keyup", "--", self._combo(combo))
+
+    def paste(self, text: str) -> bool:
+        """Shift+Insert pastes in terminals (the "primary" selection) and in other apps
+        (the clipboard), so fill both, then put your clipboard back."""
+        if shutil.which("xclip") is None:
+            return False
+        kinds = _clip("-o", "-t", "TARGETS") or ""
+        yours = _clip("-o")
+        if kinds and yours is None:
+            return False  # an image or files: can't be put back, so leave it alone
+        for selection in ("primary", "clipboard"):
+            _clip("-i", selection=selection, text=text)
+        time.sleep(0.1)
+        _xdo("key", "--clearmodifiers", "shift+Insert")
+        time.sleep(0.5)  # apps fetch the text after the key press
+        _clip("-i", text=yours or "")
+        return True
 
     def active_window(self) -> str | None:
         try:
