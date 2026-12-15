@@ -500,3 +500,11 @@ def test_an_app_that_stops_answering_does_not_block_clicks():
     c._reading.join()
     c.backend.elements = lambda: 1 / 0
     assert not c.run("left_click", {"coordinate": [50, 10]}).is_error
+
+
+def test_a_locked_screen_is_said_plainly():
+    c = window(*FORM)
+    c.backend.locked = lambda: True
+    for look in ("screenshot", "read_window"):
+        result = c.run(look, {})
+        assert result.is_error and "locked" in result.content[0]["text"]

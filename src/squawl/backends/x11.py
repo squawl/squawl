@@ -81,6 +81,7 @@ class X11Backend(Backend):
         self._sct = mss.MSS() if hasattr(mss, "MSS") else mss.mss()
         self._x = display.Display()
         self._atspi, self._words = None, threading.Lock()
+        self._session: str | None = None  # what systemd calls your desktop session
         # monitors[0] is the union of all screens; monitors[1] is the primary one.
         self._monitor = self._sct.monitors[1]
         try:
@@ -94,6 +95,20 @@ class X11Backend(Backend):
     def screenshot(self) -> Image.Image:
         shot = self._sct.grab(self._monitor)
         return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+
+    def locked(self) -> bool:
+        if os.environ.get("SQUAWL_OWN_DESKTOP"):  # its own is never locked, whatever yours is
+            return False
+
+        def ask(*what: str) -> str:
+            return subprocess.run(["loginctl", *what, "--value"], capture_output=True, text=True, timeout=2).stdout.strip()
+
+        try:
+            if self._session is None:  # the one with the screen, which isn't always the one this terminal is in
+                self._session = ask("show-user", str(os.getuid()), "-p", "Display")
+            return bool(self._session) and ask("show-session", self._session, "-p", "LockedHint") == "yes"
+        except (OSError, subprocess.TimeoutExpired):
+            return False
 
     def elements(self) -> list[Element] | None:
         with self._words:  # it's one connection, and Squawl reads ahead while the model thinks

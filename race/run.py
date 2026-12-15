@@ -368,6 +368,10 @@ def main() -> int:
     folder = Path.home() / "Desktop" / "Race"
     server = ThreadingHTTPServer(("127.0.0.1", 8123), partial(Pages, directory=str(HERE / "site")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    from squawl.backends import detect
+
+    if detect().locked():
+        return p.error("the screen is locked, so nobody could do anything. Unlock it first")
     was_dark, now = dark(), datetime.now(timezone.utc)
     windows = Windows()
     version = subprocess.run([squawl[0], "--version"], capture_output=True, text=True).stdout.strip() if who == "squawl" else ""

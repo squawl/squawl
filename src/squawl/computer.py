@@ -387,6 +387,9 @@ class Computer:
         b = self.backend
         ok = ActionResult([{"type": "text", "text": "OK"}])
 
+        if name in ("screenshot", "read_window", "zoom") and b.locked():
+            return ActionResult([{"type": "text", "text": "The screen is locked, so nothing can be seen or done. Stop here and tell the user."}], is_error=True)
+
         if name == "screenshot":
             # JPEG is ten times quicker to make than PNG and half the size. Every later request sends it again.
             picture = _picture(self._screenshot(), format="JPEG", quality=90, subsampling=0)

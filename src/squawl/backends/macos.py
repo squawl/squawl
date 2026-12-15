@@ -112,6 +112,9 @@ class MacBackend(Backend):
         img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
         return img if img.size == self._size else img.resize(self._size)
 
+    def locked(self) -> bool:
+        return bool((Q.CGSessionCopyCurrentDictionary() or {}).get("CGSSessionScreenIsLocked"))
+
     def elements(self) -> list[Element] | None:
         pid = self._focused_process() or next((p for p, *_ in self._windows()), None)
         if not pid:

@@ -39,6 +39,9 @@ def _trim(half: str) -> str:
     return half.rstrip(" .\u2026,-")
 
 
+LOCKED = "Your screen is locked, so I can't see or do anything. Unlock it and ask me again."
+
+
 def describe(name: str, args: dict) -> str:
     """An action in plain words, short enough to say. `details()` has the rest."""
     text = visible(str(args.get("text") or ""))
@@ -108,6 +111,10 @@ class Session:
 
     def ask(self, request: str) -> str:
         """Handle one request to the end (blocking): think, act, answer."""
+        if self.computer.backend.locked():
+            self.presence.state("oops", LOCKED)
+            self._note(LOCKED)
+            return LOCKED
         self.task, self._unsure = request, ""
         self.trust_task = phrases.no_asking(request)
         if self.trust_task:

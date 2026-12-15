@@ -56,6 +56,10 @@ class Backend(ABC):
     def screenshot(self) -> Image.Image:
         """Capture the full screen at native resolution."""
 
+    def locked(self) -> bool:
+        """Is the screen locked? Then nothing can be seen or done. False if that can't be told."""
+        return False
+
     def elements(self) -> list[Element] | None:
         """What's showing in the front window, top to bottom. None if the app or device doesn't say.
         Only what a person can see: a web page can put words here that aren't on the screen."""

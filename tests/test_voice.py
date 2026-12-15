@@ -686,3 +686,10 @@ def test_squawl_opens_the_microphone_when_it_expects_an_answer(monkeypatch):
     assert s.listener.opened == 1
     s.hear("Hey Squawl")
     assert s.listener.opened == 2
+
+
+def test_a_locked_screen_does_not_cost_a_call():
+    s, agent, rec = make()
+    s.computer.backend.locked = lambda: True
+    assert "locked" in s.ask("open my browser")
+    assert agent.asked == []
