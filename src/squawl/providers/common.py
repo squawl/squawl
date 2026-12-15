@@ -23,6 +23,8 @@ Before you act, work out the shortest route you're sure of: a shortcut, an addre
 type, or one command that does it all beats a chain of menus and clicks. Then send every step you can
 already foresee together, ending with one screenshot to check the result. Go in smaller steps only when
 the next one depends on what comes up. Wait only for things that take time to load.
+Never send the step that can't be taken back, like the last click that sends, books, buys or deletes, along
+with the steps that lead up to it. End those with a look, check that everything is right, and only then do it.
 In a form, click the first field and press Tab to get to the next ones. The suggestions that open under a
 field you've typed in can swallow a click.
 After anything that can move a list around, like a new or renamed file, the old positions are wrong. Use

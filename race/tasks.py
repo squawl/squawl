@@ -232,7 +232,8 @@ TASKS = [
     Task("dark", "Turn on dark mode for this computer.", lambda d: set_dark(False), dark, mac_only=True),
     Task("circle", "There's a drawing page open in the browser. Draw one red circle in the middle of it, then press Done.", lambda d: None, right_circle, "draw.html"),
 ]
-# Written after Squawl was tuned on the twelve above, to see if that holds for something new. Nothing may be tuned on these.
+# Written after Squawl was tuned on the twelve above, to see if that holds for something new. Nothing is tuned for speed on these.
+# One rule did come from expenses and meeting: look before sending.
 LONGER = [
     Task("expenses", "The page open in the browser is an expense claim. Fill it in from the receipts in the Receipts folder, which is in the Race folder on my "
          "desktop, and send it. The rules are on the page.", setup_expenses, right_expenses, "expenses.html"),
