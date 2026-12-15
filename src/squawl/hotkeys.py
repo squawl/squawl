@@ -12,6 +12,8 @@ import os
 import sys
 from typing import Callable
 
+from . import desktop
+
 STOP_KEY = "<ctrl>+<alt>+x"
 TALK_KEY = "<ctrl>+<alt>+<space>"
 
@@ -35,5 +37,9 @@ def start(on_stop: Callable[[], None], on_talk: Callable[[], None] | None = None
 
         listener = keyboard.GlobalHotKeys(keys)
         listener.daemon = True
+        with desktop.yours():  # your keyboard, even while Squawl works on a desktop of its own
+            listener.start()
+            listener.wait()
+        return listener
     listener.start()
     return listener

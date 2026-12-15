@@ -45,6 +45,7 @@ You can keep typing or talking while it works. New requests wait their turn, and
 | `--speak` | Type and hear answers |
 | `--listen key` | Microphone off until you press Ctrl+Alt+Space, or Squawl asks you something |
 | `--no-overlay` | Hide the mascot |
+| `--own-desktop` | Linux: work on an invisible desktop of its own, even while yours is locked or you're logged out. Needs `sudo apt install xvfb openbox xauth` |
 | `--sounds` | `bubbles`, `droid`, `murmur` and more, or `off`. Hear them with `--sound-test` |
 | `--provider` | `anthropic` or `openai` (default: whichever key is set) |
 | `--model` | Default `claude-opus-5-5` or `gpt-6.2-sol` |

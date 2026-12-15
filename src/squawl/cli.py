@@ -14,7 +14,7 @@ import os
 import sys
 import threading
 
-from . import __version__, config, hotkeys, name, pace, popup, sounds
+from . import __version__, config, desktop, hotkeys, name, pace, popup, sounds
 from .backends import detect
 from .computer import Computer
 from .phrases import parse_answer
@@ -47,6 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-overlay", action="store_true", help="don't show Squawl on the screen")
     parser.add_argument("--sounds", metavar="SET", help="which sounds Squawl makes, or off (default: $SQUAWL_SOUNDS, else bubbles)")
     parser.add_argument("--sound-test", action="store_true", help="hear Squawl's sounds, and list the sets")
+    parser.add_argument("--own-desktop", action="store_true", help="Linux: work on an invisible desktop of its own, so you can use yours, lock it or log out")
     parser.add_argument("--name", help="what you call your Squawl, e.g. 'Pixel' (default: $SQUAWL_NAME, else Squawl)")
     parser.add_argument("--color", help="Squawl's color, e.g. '#FF7EB6' (default: $SQUAWL_COLOR)")
     parser.add_argument("--auto", action="store_true", help="don't ask before each action (use with care)")
@@ -76,13 +77,24 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.sound_test:
         return sounds.test(args.sounds)
+    if args.own_desktop:
+        args.no_overlay = True  # nobody would see it there
+        try:
+            with desktop.own():
+                return _start(args)
+        except RuntimeError as exc:
+            print(f"squawl: {exc}", file=sys.stderr)
+            return 1
+    return _start(args)
 
+
+def _start(args) -> int:
     try:
         provider = args.provider or detect_provider()
         model = args.model or default_model(provider)
         backend = detect()
         # The terminal you type in. Noted now, before loading anything gives you time to switch windows.
-        home = backend.active_window() if sys.stdin.isatty() else None
+        home = backend.active_window() if sys.stdin.isatty() and not args.own_desktop else None
     except RuntimeError as exc:
         print(f"squawl: {exc}", file=sys.stderr)
         return 1
@@ -205,13 +217,14 @@ def _run(args, provider: str, model: str, backend, presence: Presence, home: str
         if isinstance(presence, sounds.Sounds):
             presence.play("wake")
 
+    nobody_there = args.own_desktop and not desktop.YOURS  # logged out: there's no keyboard to listen to
     try:
-        keys = hotkeys.start(on_stop=session.stop, on_talk=talk_key if listener else None)
+        keys = None if nobody_there else hotkeys.start(on_stop=session.stop, on_talk=talk_key if listener else None)
     except Exception as exc:  # no X server access, etc.: the terminal still works
         keys = None
         print(f"{DIM}(hotkeys unavailable: {exc}){RESET}", file=sys.stderr)
 
-    stop_key = hotkeys.pretty(os.environ.get("SQUAWL_STOP_KEY", hotkeys.STOP_KEY))
+    stop_key = "Ctrl+C" if nobody_there else hotkeys.pretty(os.environ.get("SQUAWL_STOP_KEY", hotkeys.STOP_KEY))
     print(f"{DIM}Squawl {__version__} · {backend.name} · {provider}: {model}{' (fast)' if args.fast and provider == 'anthropic' else ''} · "
           f"{'auto' if args.auto else 'asks before each action'} · {stop_key} stops {name()}{RESET}")
     try:

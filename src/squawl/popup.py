@@ -17,7 +17,7 @@ import threading
 import time
 from typing import Callable
 
-from . import name
+from . import desktop, name
 
 MAC = sys.platform == "darwin"
 FITS = 140  # characters a notification shows without cutting anything off
@@ -85,7 +85,7 @@ def _linux(text: str, buttons: list[str], pressed: Callable[[str], None]) -> Cal
     try:
         shown = subprocess.Popen(["notify-send", "--urgency=critical", f"--app-name={name()}", *(f"--action={b}={BUTTONS[b]}" for b in buttons),
                                   "--", f"{name()} asks", html.escape(text, quote=False)],
-                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=desktop.YOURS)
     except OSError:
         return None
     threading.Thread(target=lambda: pressed(shown.communicate()[0].strip()), daemon=True).start()
