@@ -79,6 +79,12 @@ class Backend(ABC):
         """Would a key press land in this window?"""
         return self.active_window() == window
 
+    def for_the_desktop(self, combo: str) -> bool:
+        """Is this a shortcut the desktop takes before any window sees it, like Super or Alt+Tab?"""
+        keys = {k.lower() for k in combo.split("+")}
+        return (bool(keys & {"super", "super_l", "super_r", "meta", "cmd", "print"}) or keys >= {"ctrl", "alt"}
+                or keys in ({"alt", "tab"}, {"alt", "shift", "tab"}, {"alt", "f2"}))
+
     def covers(self, window: str, x: int, y: int) -> bool:
         """Would a click at this point land in this window?"""
         return False

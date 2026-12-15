@@ -19,6 +19,10 @@ def detect() -> Backend:
         from .x11 import X11Backend
 
         return X11Backend()
+    if sys.platform == "darwin":
+        from .macos import MacBackend
+
+        return MacBackend()
     raise RuntimeError(f"No backend for platform {sys.platform!r} yet. Contributions welcome!")
 
 

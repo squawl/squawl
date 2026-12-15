@@ -27,7 +27,7 @@ text = tk.Text(root); text.pack(fill="both", expand=True); text.focus_force()
 clicks = []
 text.bind("<Button>", lambda e: clicks.append([e.num, e.x_root, e.y_root]))
 def save():
-    with open(sys.argv[1] + ".new", "w") as f: json.dump({"text": text.get("1.0", "end-1c"), "clicks": clicks}, f)
+    with open(sys.argv[1] + ".new", "w") as f: json.dump({"text": text.get("1.0", "end-1c"), "clicks": clicks, "top": text.yview()[0]}, f)
     import os; os.replace(sys.argv[1] + ".new", sys.argv[1]); root.after(30, save)
 save(); root.mainloop()
 """
@@ -161,4 +161,19 @@ def test_knows_which_window_would_get_the_input(desk):
     d.sync()
     assert menu.grab_keyboard(True, X.GrabModeAsync, X.GrabModeAsync, X.CurrentTime) == X.GrabSuccess
     d.sync()
-    assert not b.typing_goes_to(terminal)  # an open menu or app launcher takes the keys instead
+    try:
+        assert not b.typing_goes_to(terminal)  # an open menu or app launcher takes the keys instead
+    finally:
+        d.close()  # lets go of the keyboard, for the tests after this one
+
+
+def test_scrolling_goes_the_right_way(desk):
+    computer, look = desk
+    lines = "\n".join(f"line {i}" for i in range(300))
+    computer.run("type", {"text": lines})
+    bottom = look(lambda s: s["text"] == lines and s["top"] > 0.5)["top"]
+    computer.run("scroll", {"coordinate": [200, 200], "scroll_direction": "up", "scroll_amount": 5})
+    up = look(lambda s: s["top"] < bottom)["top"]
+    assert bottom > 0.5 and up < bottom
+    computer.run("scroll", {"coordinate": [200, 200], "scroll_direction": "down", "scroll_amount": 2})
+    assert up < look(lambda s: s["top"] > up)["top"] <= bottom

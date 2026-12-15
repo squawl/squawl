@@ -61,13 +61,6 @@ def _mods(text: str | None) -> list[str]:
     return [m for m in (text or "").split("+") if m]
 
 
-def _for_the_desktop(combo: str) -> bool:
-    """Shortcuts the desktop takes before any window sees them, like Super or Alt+Tab."""
-    keys = {k.lower() for k in combo.split("+")}
-    return bool(keys & {"super", "super_l", "super_r", "meta", "cmd", "print"}) or keys >= {"ctrl", "alt"} \
-        or (keys in ({"alt", "tab"}, {"alt", "shift", "tab"}, {"alt", "f2"}))
-
-
 class Stopped(Exception):
     """Raised when the user stops Squawl (stop hotkey, "Squawl, stop", Ctrl+C)."""
 
@@ -149,7 +142,7 @@ class Computer:
     def _keep_out_of_home(self, name: str, a: dict[str, Any]) -> None:
         if not self.home:
             return
-        if name in KEYBOARD and not (name in ("key", "hold_key") and _for_the_desktop(a["text"])):
+        if name in KEYBOARD and not (name in ("key", "hold_key") and self.backend.for_the_desktop(a["text"])):
             if self.backend.typing_goes_to(self.home):
                 raise PermissionError(OFF_LIMITS)
         if name in CLICKS or name == "left_mouse_down":

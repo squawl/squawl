@@ -9,6 +9,7 @@ Keys use pynput's format, e.g. "<ctrl>+<alt>+x".
 from __future__ import annotations
 
 import os
+import sys
 from typing import Callable
 
 STOP_KEY = "<ctrl>+<alt>+x"
@@ -21,12 +22,17 @@ def pretty(combo: str) -> str:
 
 def start(on_stop: Callable[[], None], on_talk: Callable[[], None] | None = None):
     """Start listening for the hotkeys in the background. Returns the listener (call .stop())."""
-    from pynput import keyboard
-
     keys = {os.environ.get("SQUAWL_STOP_KEY", STOP_KEY): on_stop}
     if on_talk:
         keys[os.environ.get("SQUAWL_TALK_KEY", TALK_KEY)] = on_talk
-    listener = keyboard.GlobalHotKeys(keys)
-    listener.daemon = True
+    if sys.platform == "darwin":
+        from .backends.macos import HotKeys
+
+        listener = HotKeys(keys)
+    else:
+        from pynput import keyboard
+
+        listener = keyboard.GlobalHotKeys(keys)
+        listener.daemon = True
     listener.start()
     return listener
