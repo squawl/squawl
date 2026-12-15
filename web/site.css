@@ -70,11 +70,22 @@ pre .c { color: #8A93A3; }
 .copy:hover { background: rgba(255, 255, 255, .18); }
 
 
-footer { padding: 48px 0 64px; color: var(--muted); font-size: 15px; }
-footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; align-items: center; }
-footer img { height: 24px; display: block; }
-footer a { text-decoration: none; font-weight: 600; margin-left: 18px; }
+footer { margin-top: 40px; border-top: 3px solid var(--line); padding: 34px 0 48px; color: var(--muted); font-size: 15px; }
+footer .wrap { position: relative; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; align-items: center; }
+footer img { height: 26px; width: auto; display: block; }
+footer nav { display: flex; gap: 22px; flex-wrap: wrap; }
+footer a { text-decoration: none; font-weight: 700; color: var(--muted); }
 footer a:hover { color: var(--text); }
+/* Squawl peeks over the top edge of the footer and watches the cursor. */
+.peek { position: absolute; right: 12%; top: -97px; width: 90px; height: 60px; padding: 0; border: 0;
+  background: none; overflow: hidden; cursor: pointer; }
+.peek svg { display: block; width: 90px; height: 86px; transform: translateY(46px);
+  transition: transform .55s cubic-bezier(.3,.7,.3,1.4); }
+footer.seen .peek svg { transform: translateY(6px); }
+.peek .body { fill: var(--body, #2E9BFF); transition: fill .3s; }
+.peek .pupil { transition: translate .12s; }
+.peek:focus-visible { outline: 3px solid var(--body, #2E9BFF); outline-offset: 4px; border-radius: 12px; }
+@media (max-width: 640px) { .peek { right: 24px; } footer .wrap { flex-direction: column; align-items: flex-start; gap: 14px; } }
 picture { display: contents; }
 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

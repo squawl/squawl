@@ -66,4 +66,23 @@ document.querySelectorAll("pre").forEach((pre) => {
     setTimeout(() => (btn.textContent = "Copy"), 1500);
   });
 });
+
+  // Footer: Squawl peeks up when the footer comes into view and its eye follows the cursor.
+  const footer = document.getElementById("footer"), peek = document.getElementById("peek");
+  if (footer && peek) {
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const pupil = peek.querySelector(".pupil");
+    new IntersectionObserver(([e]) => footer.classList.toggle("seen", e.isIntersecting), { threshold: 0.5 }).observe(footer);
+    if (!still) {
+      addEventListener("pointermove", (e) => {
+        if (!footer.classList.contains("seen")) return;
+        const r = peek.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+        const d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 300);
+        pupil.style.translate = `${(dx / d) * 9 * k}px ${(dy / d) * 8 * k}px`;
+      }, { passive: true });
+      peek.addEventListener("click", () => peek.querySelector("svg").animate(
+        [{ transform: "translateY(6px)" }, { transform: "translateY(-14px) scale(.95, 1.06)" }, { transform: "translateY(6px)" }],
+        { duration: 450, easing: "cubic-bezier(.3,.7,.4,1)" }));
+    }
+  }
 })();
