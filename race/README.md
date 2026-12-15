@@ -13,10 +13,16 @@ same machine. These rules were written, and published, before any of them ran.
 - **Ten minutes** per try, then it's a miss. Three tries per task.
 - **Hands off.** If an agent asks for permission, allow it and press `h` in the script, which counts the help. The clock
   keeps running, because you'd be waiting too.
-- **Own defaults.** Squawl runs with `--auto`. Others run the way they come, on the fastest setting their plan allows.
-  Squawl also runs on its own fastest settings (`--fastest`), which cost twice as much. That's reported separately.
-- **Skydive's settings.** Action speed on Fast, microphone muted, model speed as the plan allows. It doesn't say when it's
-  finished, so it gets 30 seconds after the result is right, and then that result is checked again.
+- **Two runs each,** reported separately: normal and fastest.
+
+  | | Squawl | Skydive |
+  |---|---|---|
+  | Normal | its defaults, with `--auto` | its defaults, Action speed on Balanced |
+  | Fastest | adds `--fast --pace fast`, at twice the price | Action speed on Fast |
+
+  Skydive's faster *model* needs a $500 plan. If we don't have that, we say so next to the results.
+- **Skydive gets 30 seconds** after the result is right, because it doesn't tell the script when it's finished. Then the
+  result is checked again. Its microphone is muted, since listening uses up the plan's allowance.
 - **Everything is published,** misses included, with the date, versions, plan and computer.
 
 We count, in this order: tasks solved, then the middle time of the solved tries, then how often someone had to help.
@@ -33,6 +39,7 @@ python race/run.py squawl                    # all twelve, three tries each
 python race/run.py squawl --only haiku --tries 1
 python race/run.py skydive                   # shows you the text to hand over, and times it
 python race/run.py skydive --hand-over       # opens Skydive and gives it the text itself
+python race/run.py squawl --fastest          # the second run. For Skydive, set its Action speed first
 ```
 
 Close your own windows first: these agents send what's on the screen to the company that runs them. Only the `Race`

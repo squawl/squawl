@@ -194,13 +194,13 @@ def main() -> int:
     p.add_argument("--tries", type=int, default=3)
     p.add_argument("--limit", type=float, default=600, help="seconds per try")
     p.add_argument("--note", default="", help="plan, speed setting and version, for the results file")
-    p.add_argument("--fastest", action="store_true", help="Squawl on its fastest settings, which cost twice as much. Reported separately")
+    p.add_argument("--fastest", action="store_true", help="the second run, see the rules. Squawl's settings are set for you, Skydive's aren't")
     p.add_argument("--hand-over", action="store_true", help="give Skydive its tasks by itself, with Control+Space")
     p.add_argument("--yes", action="store_true", help="don't ask before closing windows")
     args = p.parse_args()
     who = args.who.lower()
     squawl = [str(Path(sys.executable).with_name("squawl"))]
-    if args.fastest:
+    if args.fastest and who == "squawl":
         squawl += ["--fast", "--pace", "fast"]
         args.note = args.note or "fastest settings: --fast --pace fast"
     tasks = [t for t in TASKS if args.only in t.name and (MAC or not t.mac_only)]
@@ -208,6 +208,9 @@ def main() -> int:
         return p.error("no such task")
     print(f"{len(tasks)} tasks, {args.tries} tries each, at most {args.limit / 60:g} minutes per try.")
     print("Close your own windows first. TextEdit, Preview and Finder windows are closed without saving between tries.")
+    if who == "skydive":
+        print(f"In ChatGPT's settings, Skydive's Action speed must be on {'Fast' if args.fastest else 'Balanced'}, and its microphone muted.")
+        args.note = " | ".join(filter(None, [args.note, f"Action speed {'Fast' if args.fastest else 'Balanced'}"]))
     if not args.yes and input("Ready? [y/N] ").strip().lower() != "y":
         return 1
     hands = HandOver() if args.hand_over else None
