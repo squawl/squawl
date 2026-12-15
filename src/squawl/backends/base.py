@@ -11,12 +11,27 @@ screenshot size the model sees is handled in squawl.computer.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import NamedTuple
 
 from PIL import Image
 
 
 GLANCE = (96, 60)
 NOT_ZERO = bytes([1, *range(1, 256)])  # for bytes.translate
+
+
+class Element(NamedTuple):
+    """Something in a window, as the app describes it to screen readers."""
+
+    role: str  # "button", "text field", "row"...
+    name: str
+    box: tuple[int, int, int, int]  # left, top, right, bottom, in screen pixels
+    note: str = ""  # what's in it or how it's set: "on", "selected", its text
+    handle: object = None  # the system's own reference to it, to ask about it again
+
+    @property
+    def middle(self) -> tuple[int, int]:
+        return (self.box[0] + self.box[2]) // 2, (self.box[1] + self.box[3]) // 2
 
 
 class Backend(ABC):
@@ -41,13 +56,23 @@ class Backend(ABC):
     def screenshot(self) -> Image.Image:
         """Capture the full screen at native resolution."""
 
+    def elements(self) -> list[Element] | None:
+        """What's showing in the front window, top to bottom. None if the app or device doesn't say.
+        Only what a person can see: a web page can put words here that aren't on the screen."""
+        return None
+
+    def unchanged(self, element: Element) -> bool:
+        """Is this element still in the same place with the same name? Quicker than reading the window
+        again. False if it isn't, or if that can't be told."""
+        return False
+
     def open_app(self, name: str) -> str | None:
         """Open an app, or bring it to the front. Returns its name once it's in front, or None if there
         isn't one called that."""
         raise NotImplementedError("Opening apps by name isn't available here. Use the screen.")
 
-    def glance(self) -> bytes | None:
-        """The screen as GLANCE gray pixels, to notice when it changes. 0 means "can't tell", for where
+    def glance(self, size: tuple[int, int] = GLANCE) -> bytes | None:
+        """The screen as that many gray pixels, to notice when it changes. 0 means "can't tell", for where
         Squawl itself is in the way. Taken many times a second, so it has to be quick. None if this
         device can't."""
         return None

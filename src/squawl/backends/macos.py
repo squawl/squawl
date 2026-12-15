@@ -9,6 +9,8 @@ two pixels wide on Retina screens, so they're converted on the way in and out.
 
 from __future__ import annotations
 
+import atexit
+import math
 import os
 import subprocess
 import sys
@@ -22,7 +24,7 @@ import mss
 import Quartz as Q
 from PIL import Image
 
-from .base import GLANCE, NOT_ZERO, Backend
+from .base import GLANCE, NOT_ZERO, Backend, Element
 
 ALLOW = """macOS hasn't allowed Squawl to {what} yet.
 Open System Settings > Privacy & Security and turn on the app you run Squawl in (usually Terminal) under:
@@ -72,6 +74,14 @@ def parse(combo: str) -> tuple[list[str], str | None]:
     return mods, keys[0] if keys else None
 
 
+# What to ask an app about each element. All at once, which is several times quicker than one by one.
+_ASK = ["AXRole", "AXTitle", "AXDescription", "AXValue", "AXPosition", "AXSize", "AXChildren", "AXSelected", "AXEnabled", "AXSubrole"]
+_ROLES = {"AXButton": "button", "AXTextField": "text field", "AXTextArea": "text area", "AXCheckBox": "checkbox", "AXRadioButton": "radio button",
+          "AXPopUpButton": "menu button", "AXMenuButton": "menu button", "AXComboBox": "combo box", "AXLink": "link", "AXImage": "image", "AXSlider": "slider",
+          "AXStaticText": "text", "AXHeading": "heading", "AXDisclosureTriangle": "expander", "AXTab": "tab", "AXMenuItem": "menu item"}
+_MOST = 2500  # elements to look at before giving up on a huge window
+
+
 class MacBackend(Backend):
     name = "macos"
     system = "macOS"
@@ -89,6 +99,8 @@ class MacBackend(Backend):
         self._scale = self._size[0] / bounds.size.width
         self._sct = mss.MSS() if hasattr(mss, "MSS") else mss.mss()
         self._source = Q.CGEventSourceCreate(Q.kCGEventSourceStatePrivate)  # your held keys don't mix in
+        self._woken: dict[int, list[str]] = {}  # apps asked to describe their windows, and what that switched on
+        atexit.register(self._let_sleep)
         self._held: str | None = None  # the mouse button being held, for drags
 
     # ---- screen -----------------------------------------------------------------------------------
@@ -99,6 +111,100 @@ class MacBackend(Backend):
         shot = self._sct.grab(self._sct.monitors[1])
         img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
         return img if img.size == self._size else img.resize(self._size)
+
+    def elements(self) -> list[Element] | None:
+        pid = self._focused_process() or next((p for p, *_ in self._windows()), None)
+        if not pid:
+            return None
+        app = AX.AXUIElementCreateApplication(pid)
+        AX.AXUIElementSetMessagingTimeout(app, 0.5)  # a busy app must not hold Squawl up
+        self._wake(pid, app)
+        for which in ("AXFocusedWindow", "AXMainWindow"):  # right after a menu closes, none has the focus
+            failed, window = AX.AXUIElementCopyAttributeValue(app, which, None)
+            if not failed and window is not None:
+                break
+        else:
+            return None
+        found: list[Element] = []
+        waiting, seen, until = [(window, None)], 0, time.monotonic() + 0.4
+        while waiting and seen < _MOST and time.monotonic() < until:
+            element, within = waiting.pop()
+            seen += 1
+            failed, values = AX.AXUIElementCopyMultipleAttributeValues(element, _ASK, 0, None)
+            if failed:
+                continue
+            got = dict(zip(_ASK, values))
+            box = self._box(got["AXPosition"], got["AXSize"])
+            if box and within:  # only the part that shows inside what it's in
+                box = max(box[0], within[0]), max(box[1], within[1]), min(box[2], within[2]), min(box[3], within[3])
+            if box and (box[2] - box[0] < 4 or box[3] - box[1] < 4):
+                continue  # scrolled away or hidden, and so is everything in it
+            children = got["AXChildren"]
+            if isinstance(children, (list, tuple)) or hasattr(children, "objectAtIndex_"):
+                waiting += [(child, box or within) for child in reversed(list(children))]
+            if box and (said := self._said(got)):
+                found.append(Element(said[0], said[1], box, said[2], element))
+        return found
+
+    @staticmethod
+    def _said(got: dict) -> tuple[str, str, str] | None:
+        """An element's role, name and note, or None if it isn't worth mentioning."""
+        role = _ROLES.get(got["AXRole"]) if isinstance(got["AXRole"], str) else None
+        if not role:
+            return None
+        title, described, value = (v.strip() if isinstance(v, str) else "" for v in (got["AXTitle"], got["AXDescription"], got["AXValue"]))
+        if got["AXSubrole"] == "AXSecureTextField":
+            value = ""  # never a password
+        name = title or described or value
+        if not name and role not in ("text field", "text area", "checkbox", "combo box"):
+            return None
+        notes = [] if value in ("", name) else [value]
+        if role in ("checkbox", "radio button") and isinstance(got["AXValue"], (int, float)):
+            notes = ["on" if got["AXValue"] else "off"]
+        if got["AXSelected"] is True:
+            notes.append("selected")
+        if got["AXEnabled"] is False:
+            notes.append("can't be used now")
+        return role, name, ", ".join(notes)
+
+    def unchanged(self, element: Element) -> bool:
+        failed, values = AX.AXUIElementCopyMultipleAttributeValues(element.handle, _ASK, 0, None) if element.handle else (True, None)
+        if failed:
+            return False
+        got = dict(zip(_ASK, values))
+        box, said = self._box(got["AXPosition"], got["AXSize"]), self._said(got)
+        # Its box was cut to what showed of it, so it only has to still cover that.
+        return bool(box and said and said[:2] == element[:2] and box[0] <= element.box[0] and box[1] <= element.box[1]
+                    and box[2] >= element.box[2] and box[3] >= element.box[3])
+
+    def _wake(self, pid: int, app: object) -> None:
+        """Browsers keep their pages to themselves until asked, and Electron apps have their own switch.
+        It takes Chrome two seconds, once. What was off is turned off again when Squawl quits."""
+        if pid in self._woken:
+            return
+        self._woken[pid] = []
+        for switch in ("AXEnhancedUserInterface", "AXManualAccessibility"):
+            failed, on = AX.AXUIElementCopyAttributeValue(app, switch, None)
+            if not on:
+                AX.AXUIElementSetAttributeValue(app, switch, True)  # Chrome says this failed, and does it anyway
+                if not failed:
+                    self._woken[pid].append(switch)
+
+    def _let_sleep(self) -> None:
+        for pid, switches in self._woken.items():
+            for switch in switches:
+                AX.AXUIElementSetAttributeValue(AX.AXUIElementCreateApplication(pid), switch, False)
+
+    def _box(self, position: object, size: object) -> tuple[int, int, int, int] | None:
+        try:
+            at, big = AX.AXValueGetValue(position, AX.kAXValueCGPointType, None), AX.AXValueGetValue(size, AX.kAXValueCGSizeType, None)
+        except (TypeError, ValueError):
+            return None
+        if not at[0] or not big[0]:
+            return None
+        left, top = (at[1].x - self._left) * self._scale, (at[1].y - self._top) * self._scale
+        box = left, top, left + big[1].width * self._scale, top + big[1].height * self._scale
+        return tuple(map(round, box)) if all(map(math.isfinite, box)) else None  # some apps answer "infinity"
 
     def open_app(self, name: str) -> str | None:
         wanted = name.strip().removesuffix(".app")
@@ -116,8 +222,8 @@ class MacBackend(Backend):
             time.sleep(0.05)
         raise RuntimeError(f"{wanted} was started but isn't in front yet. Take a screenshot.")
 
-    def glance(self) -> bytes | None:
-        w, h = GLANCE
+    def glance(self, size: tuple[int, int] = GLANCE) -> bytes | None:
+        w, h = size
         squawl = self.mascot.window() if self.mascot else None  # everything below it, so it isn't in the picture
         which = Q.kCGWindowListOptionOnScreenBelowWindow if squawl else Q.kCGWindowListOptionOnScreenOnly
         shot = Q.CGWindowListCreateImage(Q.CGDisplayBounds(Q.CGMainDisplayID()), which, squawl or Q.kCGNullWindowID, Q.kCGWindowImageNominalResolution)

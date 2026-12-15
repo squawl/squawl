@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from PIL import Image
 from Xlib import X, display, error
 from Xlib.ext import xtest
 
-from .base import GLANCE, NOT_ZERO, Backend
+from .base import GLANCE, NOT_ZERO, Backend, Element
 
 _BUTTONS = {"left": 1, "middle": 2, "right": 3}
 _SCROLL = {"up": 4, "down": 5, "left": 6, "right": 7}
@@ -79,6 +80,7 @@ class X11Backend(Backend):
             raise RuntimeError("xdotool not found. Install it (e.g. `sudo apt install xdotool`).")
         self._sct = mss.MSS() if hasattr(mss, "MSS") else mss.mss()
         self._x = display.Display()
+        self._atspi, self._words = None, threading.Lock()
         # monitors[0] is the union of all screens; monitors[1] is the primary one.
         self._monitor = self._sct.monitors[1]
         try:
@@ -92,6 +94,33 @@ class X11Backend(Backend):
     def screenshot(self) -> Image.Image:
         shot = self._sct.grab(self._monitor)
         return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+
+    def elements(self) -> list[Element] | None:
+        with self._words:  # it's one connection, and Squawl reads ahead while the model thinks
+            try:
+                if self._atspi is None:
+                    from .atspi import Atspi
+
+                    self._atspi = Atspi()
+                window = self.active_window()
+                place = dict(line.split("=") for line in _xdo("getwindowgeometry", "--shell", window).split()) if window else {}
+                if not place:
+                    return None
+                left, top = int(place["X"]), int(place["Y"])
+                found = self._atspi.elements(int(_xdo("getwindowpid", window)), (left, top, left + int(place["WIDTH"]), top + int(place["HEIGHT"])))
+            except Exception:  # no service, no library, or an app that doesn't take part: Squawl still has its eyes
+                return None
+        ox, oy = self._monitor["left"], self._monitor["top"]
+        return found and [e._replace(box=(e.box[0] - ox, e.box[1] - oy, e.box[2] - ox, e.box[3] - oy)) for e in found]
+
+    def unchanged(self, element: Element) -> bool:
+        ox, oy = self._monitor["left"], self._monitor["top"]
+        box = element.box
+        with self._words:
+            try:
+                return self._atspi.unchanged(element._replace(box=(box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy)))
+            except Exception:
+                return False
 
     def open_app(self, name: str) -> str | None:
         wanted, found = name.strip().lower(), {}
@@ -112,10 +141,10 @@ class X11Backend(Backend):
             time.sleep(0.05)
         raise RuntimeError(f"{title} was started but isn't in front yet. Take a screenshot.")
 
-    def glance(self) -> bytes | None:
-        small = self.screenshot().convert("L").resize(GLANCE, Image.BOX)
-        look = Image.frombytes("L", GLANCE, small.tobytes().translate(NOT_ZERO))
-        sx, sy = GLANCE[0] / self._monitor["width"], GLANCE[1] / self._monitor["height"]
+    def glance(self, size: tuple[int, int] = GLANCE) -> bytes | None:
+        small = self.screenshot().convert("L").resize(size, Image.BOX)
+        look = Image.frombytes("L", size, small.tobytes().translate(NOT_ZERO))
+        sx, sy = size[0] / self._monitor["width"], size[1] / self._monitor["height"]
         for left, top, right, bottom in self.mascot.areas() if self.mascot else []:
             # A little extra all around: it moves between its answer and this picture.
             look.paste(0, (max(0, int(left * sx) - 2), max(0, int(top * sy) - 2), int(right * sx) + 3, int(bottom * sy) + 3))

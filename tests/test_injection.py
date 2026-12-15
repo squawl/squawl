@@ -26,7 +26,7 @@ ACTIONS = {
     "left_click_drag": {"start_coordinate": [5, 5], "coordinate": [9, 9]}, "left_mouse_down": {}, "left_mouse_up": {},
     "scroll": {"coordinate": [5, 5], "scroll_direction": "down", "scroll_amount": 3}, "type": {"text": "hi"},
     "paste_text": {"text": "hi"}, "key": {"text": "Return"}, "hold_key": {"text": "a", "duration": 0.01},
-    "click_points": {"points": [[5, 5], [9, 9]]}, "open_app": {"name": "Notes"},
+    "click_points": {"points": [[5, 5], [9, 9]]}, "open_app": {"name": "Notes"}, "click_element": {"name": "Save"},
 }
 
 

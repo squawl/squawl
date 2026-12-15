@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 import json
 import os
 import sys
@@ -287,7 +288,9 @@ def _typed(session: Session, background: bool) -> int:
             continue
         if text in ("exit", "quit"):
             session.presence.close()
-            os._exit(0) if background else None
+            if background:
+                atexit._run_exitfuncs()  # leaving this way skips them
+                os._exit(0)
             return 0
         session.take(strip_name(text) or text)
 

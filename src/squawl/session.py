@@ -18,12 +18,11 @@ import queue
 import re
 import threading
 import time
-import unicodedata
 from collections import deque
 from typing import Callable
 
 from . import pace
-from .computer import Computer
+from .computer import Computer, visible
 from .presence import Presence
 from . import name as my_name
 from . import phrases
@@ -40,11 +39,6 @@ def _trim(half: str) -> str:
     return half.rstrip(" .\u2026,-")
 
 
-def visible(text: str) -> str:
-    """Text with nothing hidden: control and invisible characters show up as codes."""
-    return "".join(c if c in "\n\t" or unicodedata.category(c)[0] != "C" else f"\\u{ord(c):04x}" for c in text)
-
-
 def describe(name: str, args: dict) -> str:
     """An action in plain words, short enough to say. `details()` has the rest."""
     text = visible(str(args.get("text") or ""))
@@ -58,6 +52,7 @@ def describe(name: str, args: dict) -> str:
         "left_click": "click there", "double_click": "double-click there", "triple_click": "triple-click there",
         "right_click": "right-click there", "middle_click": "middle-click there",
         "left_click_drag": "drag that", "left_mouse_down": "press the mouse button", "left_mouse_up": "release the mouse button",
+        "click_element": f"{'double-' if args.get('double') else ''}click \u201c{' '.join(visible(str(args.get('name') or '')).split())[:60]}\u201d",
         "open_app": f"open {visible(str(args.get('name') or 'an app'))[:60]}",
         "click_points": f"click {len(args.get('points') or [])} spots",
         "scroll": f"scroll {args.get('scroll_direction', '')}".strip(),

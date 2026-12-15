@@ -12,12 +12,13 @@ import io
 import math
 import threading
 import time
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Callable
 
 from PIL import Image
 
-from .backends.base import Backend
+from .backends.base import Backend, Element
 from .pace import PACES
 from .presence import Presence
 
@@ -28,11 +29,11 @@ MAX_LONG_EDGE = 1568
 MAX_VISUAL_TOKENS = 4784
 
 # Calls that only look at the screen; they never need confirmation.
-READ_ONLY = {"screenshot", "zoom", "cursor_position", "wait", "report_trick"}
+READ_ONLY = {"read_window", "screenshot", "zoom", "cursor_position", "wait", "report_trick"}
 # Calls that change nothing; no need to ask either.
 HARMLESS = READ_ONLY | {"mouse_move"}
 KEYBOARD = {"type", "key", "hold_key", "paste_text"}
-CLICKS = {"left_click", "right_click", "middle_click", "double_click", "triple_click", "left_click_drag", "click_points"}
+CLICKS = {"click_element", "left_click", "right_click", "middle_click", "double_click", "triple_click", "left_click_drag", "click_points"}
 MAX_POINTS = 500  # per click_points call
 # Squawl holds its next action until you've left the keyboard and mouse alone this long.
 YOUR_TURN = 1.0
@@ -40,6 +41,12 @@ YOUR_TURN = 1.0
 # Longer ones are on purpose.
 SHORT_WAIT = 3.0
 STILL = 0.25
+# Before the first click after a screenshot, Squawl compares the spot with what the model saw. FINE is the
+# size of those two pictures, and AROUND how far from the spot to look, in their pixels.
+FINE = (392, 254)
+AROUND = (12, 2)
+MOVED = "That spot has changed since your screenshot, so nothing was clicked. Look again."
+WINDOW_TEXT = 4000  # characters of the front window's contents to pass on, about 1,000 tokens
 OFF_LIMITS = "That's the window where the user talks to you, so it's off limits. Use another window."
 
 
@@ -61,6 +68,11 @@ def _picture(img: Image.Image, **how: Any) -> dict[str, Any]:
     }
 
 
+def visible(text: str) -> str:
+    """Text with nothing hidden: control and invisible characters show up as codes."""
+    return "".join(c if c in "\n\t" or unicodedata.category(c)[0] != "C" else f"\\u{ord(c):04x}" for c in text)
+
+
 def changed(a: bytes, b: bytes) -> bool:
     """Is there a visible difference between two glances? A blinking cursor or a ticking clock isn't one."""
     return sum(abs(x - y) > 8 and x > 0 and y > 0 for x, y in zip(a, b)) > 3  # 0: Squawl was in the way
@@ -78,6 +90,20 @@ class Stopped(Exception):
 class ActionResult:
     content: list[dict[str, Any]]
     is_error: bool = False
+
+
+def differs(a: bytes, b: bytes, at: tuple[int, int]) -> bool:
+    """Do two FINE glances show something else around this spot?"""
+    (x, y), (w, h) = at, FINE
+    pairs = [(a[j * w + i], b[j * w + i]) for j in range(max(0, y - AROUND[1]), min(h, y + AROUND[1] + 1))
+             for i in range(max(0, x - AROUND[0]), min(w, x + AROUND[0] + 1))]
+    return sum(abs(p - q) > 24 and p > 0 and q > 0 for p, q in pairs) > len(pairs) * 0.08  # more than a cursor blinking
+
+
+def _at(found: list[Element] | None, spot: tuple[int, int]) -> Element | None:
+    """The smallest thing with a name at this spot."""
+    here = [e for e in found or [] if e.name and e.box[0] <= spot[0] < e.box[2] and e.box[1] <= spot[1] < e.box[3]]
+    return min(here, key=lambda e: (e.box[2] - e.box[0]) * (e.box[3] - e.box[1]), default=None)
 
 
 class Computer:
@@ -123,6 +149,9 @@ class Computer:
     work: str | None = None
     _find_work: threading.Timer | None = None  # notes it a moment after each click, without holding up the next step
     _last_input = 0.0
+    _shown: bytes | None = None  # a FINE glance from the last screenshot, until Squawl does something
+    _names: list[Element] | None = None  # and what the window said was in it, read while the model thinks
+    _reading: threading.Thread | None = None
     _before: bytes | None = None  # a glance at the screen from just before the last action
 
     def _you_are_busy(self) -> bool:
@@ -174,13 +203,50 @@ class Computer:
         if self.home and self.work and self.work != self.home and self.backend.typing_goes_to(self.home):
             self.backend.activate(self.work)
 
+    def _moved(self, name: str, a: dict[str, Any]) -> bool:
+        """Is the click aimed at something that isn't there any more? The model goes by its last screenshot,
+        and things move: Finder sorts its list again a second after a new folder, and a click on the
+        folder's old place would open a document."""
+        spot = a.get("coordinate") or a.get("start_coordinate") or next(iter(a.get("points") or []), None)
+        shown, self._shown = self._shown, None
+        if name not in CLICKS or not spot:
+            return False
+        # Nothing was done since the screenshot: the spot has to look the same.
+        now = self.backend.glance(FINE) if shown else None
+        if now and differs(shown, now, (int(spot[0] * FINE[0] / self.view_w), int(spot[1] * FINE[1] / self.view_h))):
+            return True
+        # It may look the same and still be another file. And later steps were planned from the same picture.
+        if self._reading:
+            self._reading.join(1)
+        at = self._to_screen(spot)
+        aim = _at(self._names, at)
+        if not aim or self.backend.unchanged(aim):
+            return False
+        found = self._elements() or []
+        if shown:
+            what = _at(found, at)
+            return bool(what and what.name != aim.name)
+        # By now Squawl has changed things itself, like opening a menu over it. Only stop if it went elsewhere.
+        same = [e for e in found if (e.role, e.name) == (aim.role, aim.name)]
+        return bool(same) and not any(e.box[0] <= at[0] < e.box[2] and e.box[1] <= at[1] < e.box[3] for e in same)
+
+    def _elements(self) -> list[Element] | None:
+        """The front window's contents, or None. A window that can't be read must never stop Squawl."""
+        try:
+            return self.backend.elements()
+        except Exception:
+            return None
+
+    def _read_names(self) -> None:
+        self._names = self._elements()
+
     def _keep_out_of_home(self, name: str, a: dict[str, Any]) -> None:
         if not self.home:
             return
         if name in KEYBOARD and not (name in ("key", "hold_key") and self.backend.for_the_desktop(a["text"])):
             if self.backend.typing_goes_to(self.home):
                 raise PermissionError(OFF_LIMITS)
-        if name in CLICKS or name == "left_mouse_down":
+        if (name in CLICKS and name != "click_element") or name == "left_mouse_down":  # that one asks again once it knows where
             points = a.get("points") or [a[k] for k in ("start_coordinate", "coordinate") if a.get(k)]
             spots = [self._to_screen(p) for p in points] or [self.backend.cursor_position()]
             if any(self.backend.covers(self.home, *spot) for spot in spots):
@@ -223,6 +289,8 @@ class Computer:
         self._wait_for_you()
         if name in KEYBOARD:
             self._back_to_work()
+        if self._moved(name, args):
+            return ActionResult([{"type": "text", "text": MOVED}], is_error=True)
         if name != "mouse_move":
             self._before = self.backend.glance()
         try:
@@ -247,6 +315,47 @@ class Computer:
             if self.stop_event.is_set():
                 raise Stopped()
             self.backend.type_text(text[i:i + 100])
+
+    def _listed(self) -> list[Element] | None:
+        """What's in the front window, without labels that only repeat the field next to them."""
+        found = self._elements()
+        if not found or (self.home and self.backend.typing_goes_to(self.home)):  # your terminal is your business
+            return None
+        named = {e.name.lower() for e in found if e.role not in ("text", "image")}
+        return [e for e in found if not (e.role == "text" and e.name.lower() in named)]
+
+    def _window_text(self) -> str:
+        """The front window in words, with positions in the screenshot's pixels."""
+        found = self._listed()
+        if found is None:
+            return ""
+        lines, room = [], WINDOW_TEXT
+        for e in found:
+            x, y = self._to_view(*e.middle)
+            name, note = (" ".join(visible(t).split()) for t in (e.name, e.note))
+            line = f'{e.role} "{name[:80]}"' + (f" ({note[:60]})" if note else "") + f" {x},{y}"
+            room -= len(line)
+            if room < 0:
+                lines.append(f"... and {len(found) - len(lines)} more")
+                break
+            lines.append(line)
+        return "In the front window, as the app describes it:\n" + "\n".join(lines)
+
+    def _find(self, name: str, role: str = "") -> Element:
+        """The one element with this name, where it is right now."""
+        found = self._listed()
+        if found is None:
+            raise LookupError("This window doesn't describe what's in it. Click by position.")
+        wanted = " ".join(name.lower().split())
+        alike = [e for e in found if " ".join(e.name.lower().split()) == wanted and role.lower() in ("", e.role)]
+        if len({e.middle for e in alike}) > 1 and not role:  # a field beats the text or picture next to it
+            alike = [e for e in alike if e.role not in ("text", "image")] or alike
+        spots = {e.middle: e for e in alike}
+        if len(spots) == 1:
+            return next(iter(spots.values()))
+        if spots:
+            raise LookupError(f"There are {len(spots)} called {name!r}: " + ", ".join(f"{e.role} at {self._to_view(*at)}" for at, e in spots.items()) + ". Click by position.")
+        raise LookupError(f"There's nothing called {name!r} in the front window now.")
 
     def _points_problem(self, points: Any) -> str:
         """What's wrong with a click_points list, if anything."""
@@ -280,7 +389,11 @@ class Computer:
 
         if name == "screenshot":
             # JPEG is ten times quicker to make than PNG and half the size. Every later request sends it again.
-            return ActionResult([_picture(self._screenshot(), format="JPEG", quality=90, subsampling=0)])
+            picture = _picture(self._screenshot(), format="JPEG", quality=90, subsampling=0)
+            self._shown, self._names = self.backend.glance(FINE), None
+            self._reading = threading.Thread(target=self._read_names, daemon=True)
+            self._reading.start()
+            return ActionResult([picture])
 
         if name == "zoom":
             x0, y0 = self._to_screen(a["region"][:2])
@@ -310,6 +423,18 @@ class Computer:
                 self._settle(2.0)
             self._note_work()
             return ActionResult([{"type": "text", "text": f"{title} is in front."}])
+
+        if name == "read_window":
+            text = self._window_text()
+            return ActionResult([{"type": "text", "text": text or "This window doesn't describe what's in it. Take a screenshot."}], is_error=not text)
+
+        if name == "click_element":
+            element = self._find(str(a["name"]), str(a.get("role") or ""))
+            spot = self._to_view(*element.middle)
+            self._keep_out_of_home("left_click", {"coordinate": spot})
+            b.move(*element.middle)
+            b.click("left", 2 if a.get("double") else 1)
+            return ActionResult([{"type": "text", "text": f"Clicked the {element.role} at {spot[0]},{spot[1]}."}])
 
         if name == "click_points":
             return self._click_points(a["points"], a.get("button", "left"))
