@@ -5,7 +5,7 @@ while yours is locked or you're logged out.
 
 It can't see or touch your windows. It isn't a sandbox, though: it's the same user, so it can open and
 change the same files. Apps there start fresh, and browsers get a profile of their own, so you aren't
-signed in to anything.
+signed in to anything. Snaps don't start there, because they ask the login session first.
 
 Needs an invisible X server and a small window manager:
     sudo apt install xvfb openbox xauth

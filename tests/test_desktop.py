@@ -72,3 +72,19 @@ def test_it_says_what_to_install(monkeypatch):
     with pytest.raises(RuntimeError, match="sudo apt install xvfb xauth dbus openbox"):
         with desktop.own():
             pass
+
+
+@ready
+def test_snaps_are_refused_with_a_reason(tmp_path, monkeypatch):
+    from squawl.backends.x11 import X11Backend
+
+    apps = tmp_path / "snapd" / "desktop" / "applications"
+    apps.mkdir(parents=True)
+    (apps / "surf_surf.desktop").write_text("[Desktop Entry]\nName=Surf Browser\nExec=surf\n")
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "snapd" / "desktop"))
+    with desktop.own():
+        backend = X11Backend()
+        assert "empty desktop" in backend.system
+        with pytest.raises(RuntimeError, match="snap"):
+            backend.open_app("surf")
+        assert backend.open_app("no such thing") is None
