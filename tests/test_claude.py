@@ -1,5 +1,7 @@
 from types import SimpleNamespace as NS
 
+import pytest
+
 from squawl.computer import Computer
 from squawl.providers.claude import ClaudeAgent
 from test_computer import FakeBackend
@@ -53,7 +55,7 @@ def test_own_tool_results_do_not_name_the_toolset():
     backend = FakeBackend()
     agent = ClaudeAgent(computer=Computer(backend), client=FakeClient([acting, done]), on_text=lambda t: None)
     agent.ask("click things")
-    own, member = agent.messages[4]["content"]
+    own, member = agent.messages[5]["content"]
     assert "toolset_name" not in own and "is_error" not in own
     assert member["toolset_name"] == "computer"
     assert len([c for c in backend.calls if c[0] == "click"]) == 3
@@ -75,7 +77,8 @@ def test_the_first_look_is_taken_before_asking():
     agent.client.beta.messages.stream = lambda **kw: sent.append({**kw, "messages": list(kw["messages"])}) or FakeStream(done)
     agent.ask("what's this?")
     agent.ask("and this?")
-    request, call, seen = sent[0]["messages"]
+    request, call, seen, rule = sent[0]["messages"]
+    assert rule["role"] == "system" and "report_trick" in rule["content"]
     assert request == {"role": "user", "content": "what's this?"}  # the picture isn't in the user's own words
     assert call["content"][0]["name"] == "screenshot"
     assert seen["content"][0]["tool_use_id"] == call["content"][0]["id"] and seen["content"][0]["toolset_name"] == "computer"
@@ -83,7 +86,7 @@ def test_the_first_look_is_taken_before_asking():
     ids = [b["id"] for m in sent[1]["messages"] if m["role"] == "assistant" for b in m["content"] if isinstance(b, dict)]
     assert len(ids) == len(set(ids)) == 2
     assert sent[0]["system"][0]["cache_control"] == {"type": "ephemeral"}
-    assert sent[1]["messages"][:3] == sent[0]["messages"]  # history only grows
+    assert sent[1]["messages"][:4] == sent[0]["messages"]  # history only grows
 
 
 def test_stopped_before_the_first_look():
@@ -102,8 +105,33 @@ def test_steps_after_a_failed_one_are_skipped():
     backend.open_app = lambda name: None
     agent = ClaudeAgent(computer=Computer(backend), client=FakeClient([NS(content=calls, stop_reason="tool_use"), done]), on_text=lambda t: None)
     agent.ask("write a poem")
-    opened, typed, seen = agent.messages[4]["content"]
+    opened, typed, seen = agent.messages[5]["content"]
     assert opened["is_error"] and "no app called" in opened["content"][0]["text"]
     assert typed["is_error"] and "Skipped" in typed["content"][0]["text"]
     assert seen["content"][0]["type"] == "image" and "is_error" not in seen  # looking is always fine
     assert not backend.calls
+
+
+def test_the_warning_rule_follows_every_look_and_nothing_else():
+    look = tool_use("t2", "screenshot")
+    look.input = {}
+    steps = [NS(content=[c], stop_reason="tool_use") for c in (tool_use("t1"), look)]
+    done = NS(content=[NS(type="text", text="Done.")], stop_reason="end_turn")
+    agent = ClaudeAgent(computer=Computer(FakeBackend()), client=FakeClient([*steps, done]), on_text=lambda t: None)
+    agent.ask("go")
+    assert [m["role"] for m in agent.messages] == ["user", "assistant", "user", "system", "assistant", "user", "assistant", "user", "system", "assistant"]
+
+
+def test_asking_again_after_a_failed_request():
+    def broken(**kw):
+        raise ConnectionError
+
+    done = NS(content=[NS(type="text", text="Done.")], stop_reason="end_turn")
+    agent = ClaudeAgent(computer=Computer(FakeBackend()), client=FakeClient([done]), on_text=lambda t: None)
+    works, agent.client.beta.messages.stream = agent.client.beta.messages.stream, broken
+    with pytest.raises(ConnectionError):
+        agent.ask("go")
+    agent.client.beta.messages.stream = works
+    assert agent.ask("go on") == "Done."
+    roles = [m["role"] for m in agent.messages]
+    assert all(after == "assistant" for rule, after in zip(roles, roles[1:]) if rule == "system")
