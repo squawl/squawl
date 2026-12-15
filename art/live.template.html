@@ -165,7 +165,7 @@ const plate = $("plate"), cursorEl = $("cursor"), sayEl = $("say"), youEl = $("y
 // ---------------------------------------------------------------------------------------------
 // Squawl's state. x, y = where its feet touch the ground, in stage pixels.
 const S = { x: 0, y: 0, lift: 0, rot: 0, sx: 1, sy: 1, k: 1, shakeX: 0, body: "blob", eye: "open",
-            look: { x: 0, y: 0 }, lookT: { x: 0, y: 0 }, blinkAt: 0, mark: "", markT0: 0, breath: 1 };
+            look: { x: 0, y: 0 }, lookT: { x: 0, y: 0 }, mark: "", markT0: 0, breath: 1 };
 const CANCEL = Symbol("cancel");
 let run = 0;
 const tweens = [];
@@ -215,6 +215,30 @@ function setMark(name) {
   marksG.querySelectorAll("[class]").forEach((el) => (markEls[el.getAttribute("class")] = el));
 }
 function look(x, y) { S.lookT = { x, y }; }
+
+// ---- Blinking --------------------------------------------------------------------------------
+// Like a person, a bit livelier: rarely while it works, often while it talks or thinks, and mostly as its
+// eye turns or its mind moves on, which hides the jump. The eye dips down and inward under the lid.
+const BLINKS = { idle: 22, listening: 17, thinking: 28, speaking: 26, asking: 22, computer: 9, browsing: 9, phone: 9 };  // a minute
+const lid = { from: -1e9, next: 1500, mood: "", at: { x: 0, y: 0 }, close: 80, hold: 30, open: 160 };
+function blink(now = performance.now()) {
+  const slow = rnd(.85, 1.3);
+  Object.assign(lid, { from: now, close: 75 * slow, hold: 30 * slow, open: 150 * slow });
+  const usual = 60000 / (BLINKS[stateKey] || 20);
+  lid.next = now + (Math.random() < .06 ? 420  // now and then, two in a row
+    : Math.max(1200, usual * Math.min(2.6, .45 - .55 * Math.log(1 - Math.random()))));
+}
+function maybeBlink(now) {
+  const rested = now - lid.from, turned = Math.hypot(S.lookT.x - lid.at.x, S.lookT.y - lid.at.y) > 9;
+  const moved = lid.mood !== stateKey;
+  if (turned) lid.at = { ...S.lookT };
+  if (moved) { lid.mood = stateKey; lid.next = Math.min(lid.next, now + 60000 / (BLINKS[stateKey] || 20)); }
+  if (now > lid.next || (rested > 1500 && ((turned && Math.random() < .6) || (moved && Math.random() < .5)))) blink(now);
+}
+function shut(now) {  // 0 open, 1 closed. Lids close faster than they open
+  const t = now - lid.from, up = (t - lid.close - lid.hold) / lid.open;
+  return t < 0 || up >= 1 ? 0 : t < lid.close ? ease.out(t / lid.close) : up <= 0 ? 1 : 1 - ease.inOut(up);
+}
 
 // ---- Moves -----------------------------------------------------------------------------------
 async function hop(tx, ty, { h = 60, dur = 620, flip = 0 } = {}) {
@@ -403,9 +427,8 @@ const play = {
     const bounce = (async () => {
       for (let i = 0; i < 6; i++) {
         await tween(260, (t) => { const q = Math.sin(Math.PI * t); S.sy = 1 + .06 * q; S.sx = 1 - .04 * q; });
-        setEye(i % 2 ? "happy" : "open");
+        if (i === 2) setEye("open");
       }
-      setEye("happy");
     })();
     await Promise.all([talk, bounce]);
     await wait(1400); hush();
@@ -517,7 +540,7 @@ async function conversation() {
   await wait(700);
   // Not for Squawl: glance over, then look away and stay quiet.
   label("idle", "Not talking to Squawl: stays quiet"); setMark(""); look(-14, 2);
-  await wait(900); look(10, 6); await wait(300); setEye("blink"); await wait(160); setEye("open");
+  await wait(900); look(10, 6); blink(); await wait(460);
   await wait(1500); quiet();
   you("Squawl, can you book a table for two at seven?");
   await play.hey(); await play.listening(1200); quiet();
@@ -621,16 +644,14 @@ function frame(now) {
     const reach = Math.min(1, d / 160);
     S.lookT = { x: dx / d * 13 * reach, y: dy / d * 11 * reach };
   }
-  // Eyes follow their target, and blink now and then.
-  const g = 1 - Math.exp(-10 * dt);
-  S.look.x += (S.lookT.x - S.look.x) * g; S.look.y += (S.lookT.y - S.look.y) * g;
-  if (now > S.blinkAt) S.blinkAt = now + rnd(2200, 5000);
-  const bt = (S.blinkAt - now);
-  const blink = (S.eye === "open" || S.eye === "wide") && bt < 150 ? Math.abs(1 - 2 * bt / 150) : 1;
-  const b = DATA.bodies[S.body], s = b.s * DATA.grow;
+  // The eye follows its target, quicker under a closed lid.
   const open = S.eye === "open" || S.eye === "wide";
+  if (open) maybeBlink(now);
+  const lidded = open ? shut(now) : 0, g = 1 - Math.exp(-(10 + 25 * lidded) * dt);
+  S.look.x += (S.lookT.x - S.look.x) * g; S.look.y += (S.lookT.y - S.look.y) * g;
+  const b = DATA.bodies[S.body], s = b.s * DATA.grow;
   eyeG.setAttribute("transform", open
-    ? `translate(${S.look.x * s} ${S.look.y * s}) translate(${b.ex} ${b.ey}) scale(1 ${Math.max(.06, blink)}) translate(${-b.ex} ${-b.ey})`
+    ? `translate(${S.look.x * (1 - .25 * lidded) * s} ${(S.look.y + 5 * lidded) * s}) translate(${b.ex} ${b.ey}) scale(1 ${1 - .94 * lidded}) translate(${-b.ex} ${-b.ey})`
     : "");
 
   // Marks
@@ -712,15 +733,18 @@ play.work = async function () {
 async function talk(text) {
   label("speaking"); await reset("bubble"); setEye("happy");
   showReply(text);
-  for (let i = 0; ; i++) {
+  let smile = performance.now() + 900;  // when the smile ends, or the next one starts
+  for (;;) {
     await tween(260, (t) => { const q = Math.sin(Math.PI * t); S.sy = 1 + .06 * q; S.sx = 1 - .04 * q; });
-    setEye(i % 2 ? "happy" : "open");
+    const now = performance.now();
+    if (S.eye === "happy" && now > smile) {  // a smile ends the way a blink does
+      setEye("open"); lid.from = now - lid.close - lid.hold; lid.next = Math.max(lid.next, now + 1200); smile = now + rnd(3500, 7000);
+    } else if (S.eye === "open" && now > smile && now - lid.from > 800) { setEye("happy"); smile = now + rnd(700, 1100); }
   }
 }
 async function ignored() {
   label("idle", "Not for me"); await reset(); setEye("open");
-  look(-14, 2); await wait(900); look(8, 4); await wait(300);
-  setEye("blink"); await wait(150); setEye("open");
+  look(-14, 2); await wait(900); look(8, 4); blink(); await wait(450);
   await play.idle();
 }
 function flash(text, ms = 5000) {
@@ -769,6 +793,12 @@ window.squawl = {
   },
   setColor: (hex) => setColor(hex.toUpperCase()),
   setDevice(kind) { deviceBody = BODY_FOR[kind] || "screen"; },
+  areas() {  // everything Squawl is drawing right now, as [left, top, right, bottom]
+    return ["squawl", "say", "card", "you", "cursor", "label"].map(id => document.getElementById(id))
+      .filter(e => e && getComputedStyle(e).opacity > 0.01 && getComputedStyle(e).display !== "none")
+      .map(e => e.getBoundingClientRect()).filter(r => r.width && r.height)
+      .map(r => [r.left, r.top, r.right, r.bottom].map(Math.round));
+  },
   box() {  // where Squawl (with its marks) is, so the app can look at what's behind it
     const { W, H } = size();
     return { x: S.x - W * .62, y: S.y - H * 1.05 - S.lift, w: W * 1.24, h: H * 1.1 };
