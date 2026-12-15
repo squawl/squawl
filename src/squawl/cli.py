@@ -13,7 +13,7 @@ import os
 import sys
 import threading
 
-from . import __version__, config, hotkeys, name, pace
+from . import __version__, config, hotkeys, name, pace, popup, sounds
 from .backends import detect
 from .computer import Computer
 from .phrases import parse_answer
@@ -44,6 +44,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--listen", choices=["always", "key"], help="with --voice: listen all the time, or keep the microphone off until you "
                                                                   "press the talk key (default: $SQUAWL_LISTEN, else always)")
     parser.add_argument("--no-overlay", action="store_true", help="don't show Squawl on the screen")
+    parser.add_argument("--sounds", metavar="SET", help="which sounds Squawl makes, or off (default: $SQUAWL_SOUNDS, else bubbles)")
+    parser.add_argument("--sound-test", action="store_true", help="hear Squawl's sounds, and list the sets")
     parser.add_argument("--name", help="what you call your Squawl, e.g. 'Pixel' (default: $SQUAWL_NAME, else Squawl)")
     parser.add_argument("--color", help="Squawl's color, e.g. '#FF7EB6' (default: $SQUAWL_COLOR)")
     parser.add_argument("--auto", action="store_true", help="don't ask before each action (use with care)")
@@ -67,9 +69,12 @@ def main(argv: list[str] | None = None) -> int:
         return mic_test()
     try:
         args.pace = pace.parse(args.pace or os.environ.get("SQUAWL_PACE") or "normal")
+        args.sounds = sounds.choose(args.sounds)
     except ValueError as exc:
         print(f"squawl: {exc}", file=sys.stderr)
         return 1
+    if args.sound_test:
+        return sounds.test(args.sounds)
 
     try:
         provider = args.provider or detect_provider()
@@ -95,6 +100,14 @@ def main(argv: list[str] | None = None) -> int:
 
 def _run(args, provider: str, model: str, backend, presence: Presence, home: str | None = None) -> int:
     interactive = sys.stdin.isatty()
+    if args.sounds:
+        try:
+            presence = sounds.Sounds(presence, args.sounds, speaks=args.voice or args.speak)
+        except ImportError:
+            pass  # sounds come with the voice extras
+        except ValueError as exc:
+            print(f"squawl: {exc}", file=sys.stderr)
+            return 1
 
     def confirm(name: str, action_args: dict) -> bool | str:
         if not interactive:
@@ -167,6 +180,8 @@ def _run(args, provider: str, model: str, backend, presence: Presence, home: str
 
                 listener = Listener(by_key=(args.listen or os.environ.get("SQUAWL_LISTEN", "always")).strip().lower() == "key")
                 judge = create_judge(provider, model)
+                if isinstance(presence, sounds.Sounds):
+                    presence.hears(listener)
         except ImportError:
             print('squawl: voice needs the voice extras. Reinstall with  pipx install --force "squawl[all]"', file=sys.stderr)
             return 1
@@ -179,10 +194,14 @@ def _run(args, provider: str, model: str, backend, presence: Presence, home: str
         chat = session
         if not args.auto:
             computer.confirm = session.confirm
+            if not args.voice:
+                session.popup = popup.beside(backend, home)
 
     def talk_key() -> None:
         listener.push_to_talk()
         presence.state("listening")
+        if isinstance(presence, sounds.Sounds):
+            presence.play("wake")
 
     try:
         keys = hotkeys.start(on_stop=session.stop, on_talk=talk_key if listener else None)
@@ -219,6 +238,8 @@ def _run(args, provider: str, model: str, backend, presence: Presence, home: str
             keys.stop()
         if listener:
             listener.close()
+        if isinstance(presence, sounds.Sounds):
+            presence.finish()
 
 
 def mic_test() -> int:

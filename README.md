@@ -45,6 +45,7 @@ You can keep typing or talking while it works. New requests wait their turn, and
 | `--speak` | Type and hear answers |
 | `--listen key` | Microphone off until you press Ctrl+Alt+Space, or Squawl asks you something |
 | `--no-overlay` | Hide the mascot |
+| `--sounds` | `bubbles`, `droid`, `murmur` and more, or `off`. Hear them with `--sound-test` |
 | `--provider` | `anthropic` or `openai` (default: whichever key is set) |
 | `--model` | Default `claude-opus-5-5` or `gpt-6.2-sol` |
 | `--effort` | `low` to `max` (default `high`) |

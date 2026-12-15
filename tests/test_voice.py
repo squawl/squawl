@@ -183,7 +183,7 @@ def test_segment_cuts_speech_out_of_silence():
     class L:
         paused = threading.Event()
         _closed = threading.Event()
-        level = 0.0
+        level = deaf_until = 0.0
 
     frames = queue.Queue()
     rng = np.random.default_rng(0)
@@ -475,7 +475,7 @@ def test_segment_notes_when_speech_started():
         frames.put(f)
 
     class L:
-        paused, _closed, level, started = threading.Event(), threading.Event(), 0.0, 0.0
+        paused, _closed, level, started, deaf_until = threading.Event(), threading.Event(), 0.0, 0.0, 0.0
     before = time.monotonic()
     next(segment(frames, L))
     # 67 frames were still waiting and 10 belong to the sentence: it began that long ago.
@@ -552,7 +552,7 @@ def test_segment_keeps_what_you_said_when_squawl_talks_over_you():
     frames = queue.Queue()
 
     class L:
-        paused, _closed, level, started, hearing, cut = threading.Event(), threading.Event(), 0.0, 0.0, False, False
+        paused, _closed, level, started, hearing, cut, deaf_until = threading.Event(), threading.Event(), 0.0, 0.0, False, False, 0.0
     for f in [np.zeros(FRAME, np.float32)] * 20 + [np.full(FRAME, 0.3, np.float32)] * 40:
         frames.put(f)
     found = []

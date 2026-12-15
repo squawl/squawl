@@ -77,6 +77,8 @@ def by_name(wanted: str) -> int | None:
 
 
 class Listener:
+    deaf_until = 0.0  # ignore what's heard until then, because Squawl is making a sound like a voice
+
     def __init__(self, model: str | None = None, mic: str | int | None = None, by_key: bool = False) -> None:
         from faster_whisper import WhisperModel
 
@@ -204,6 +206,10 @@ def segment(frames: "queue.Queue[np.ndarray]", listener: Listener, done: Callabl
                 listener.cut = True
                 yield np.concatenate(audio)
             listener.hearing, quiet = False, 0
+            continue
+        if not speech and time.monotonic() - frames.qsize() * FRAME / RATE < listener.deaf_until:  # but never cut you off
+            pre.clear()
+            loud = 0
             continue
         rms = float(np.sqrt(np.mean(f * f)))
         listener.level = min(1.0, rms * 12)

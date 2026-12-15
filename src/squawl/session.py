@@ -81,6 +81,7 @@ class Session:
         self.agent, self.computer = agent, computer
         self.presence = presence or Presence()
         self.speaker, self.listener, self.judge, self.log = speaker, listener, judge, log
+        self.popup: Callable | None = None  # also shows questions elsewhere, see squawl.popup.ask
         computer.on_trick = self.tricked
         self.busy = threading.Event()
         self.awaiting = threading.Event()  # Squawl asked "okay to ...?" and waits for yes/no
@@ -218,6 +219,7 @@ class Session:
             self._answers.get_nowait()
         self.awaiting.set()
         self.presence.state("asking", f"{question}\n```\n{details}\n```" if details else question)
+        close = self.popup(question, details, self.answer) if self.popup else None
         try:
             if self.speaker:
                 self._say_out_loud(question)
@@ -229,6 +231,8 @@ class Session:
                 return ""
         finally:
             self.awaiting.clear()
+            if close:
+                close()
         ok, trust = phrases.parse_answer(strip_name(answer))
         if trust:
             self.keep_going()
