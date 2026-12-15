@@ -42,7 +42,12 @@ squawl --speak                                         # type, hear answers
 squawl --auto "..."                                    # no confirmations
 ```
 
-Squawl asks before every action. Answer yes, no or "yes to all", typed or spoken.
+Squawl asks before every action. Answer yes or no, typed or spoken.
+
+- "Keep going" (or `a` when typing) approves the rest of the task. The next task asks again.
+- Add "don't ask" to a request to skip the questions for that task: "Hey Squawl, tidy my desktop, don't ask."
+- "Squawl, ask me" mid-task brings the questions back.
+- `--auto` never asks.
 
 ### Voice
 

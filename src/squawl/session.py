@@ -23,8 +23,28 @@ from .voice.addressed import STOP, check, strip_name
 
 FOLLOWUP_SECONDS = 8.0
 # "what's this?", "fix that", "click here": the user is probably pointing with the mouse.
-YES = re.compile(r"^\W*(yes|yeah|yep|yup|sure|ok|okay|go ahead|go for it|do it|allow|please do|go|fine|confirm)\b", re.I)
-ALL = re.compile(r"\b(all|everything|keep going|don'?t ask|stop asking|for the rest)\b", re.I)
+YES = re.compile(r"^\W*(y|yes|yeah|yep|yup|sure|ok|okay|go ahead|go for it|do it|allow|please do|go|fine|confirm)\b", re.I)
+NO = re.compile(r"^\W*(n|no|nope|nah|don'?t do|do not|stop|cancel)\b", re.I)
+# Yes, and don't ask again until this task is done.
+KEEP_GOING = re.compile(r"\b(all|everything|keep going|carry on|finish it|until (it'?s|you'?re) done|don'?t ask|"
+                        r"stop asking|no more questions|for the rest|just do it)\b", re.I)
+# Said with a request: do the whole task without asking.
+NO_ASKING = re.compile(r"\b(don'?t ask|without asking|no need to ask|don'?t check with me|without checking|"
+                       r"no questions|just do it|on your own)\b", re.I)
+# Said mid-task: go back to asking before each step.
+ASK_AGAIN = re.compile(r"\b(ask me|ask first|ask before|check with me|slow down)\b", re.I)
+
+
+def parse_answer(text: str) -> tuple[bool, bool]:
+    """A reply to "Okay to ...?" as (allowed, keep going without asking)."""
+    t = strip_name(text).strip()
+    if t.lower() == "a":
+        return True, True
+    if NO.match(t):
+        return False, False
+    if KEEP_GOING.search(t):
+        return True, True
+    return bool(YES.match(t)), False
 ANSWER_SECONDS = 30.0
 
 
@@ -54,7 +74,7 @@ class Session:
         self.busy = threading.Event()
         self.awaiting = threading.Event()  # Squawl asked "okay to ...?" and waits for yes/no
         self._answers: queue.Queue[str] = queue.Queue()
-        self.trust_task = False  # "yes to all": don't ask again until this request is done
+        self.trust_task = False  # "keep going": don't ask again until this request is done
         self.followup_until = 0.0
         self.last_reply = ""
 
@@ -73,8 +93,10 @@ class Session:
 
     def ask(self, request: str) -> str:
         """Handle one request to the end (blocking): think, act, answer."""
+        self.trust_task = bool(NO_ASKING.search(request))
+        if self.trust_task:
+            self.log(f"{my_name()} won't ask until this is done. Say \u201c{my_name()}, ask me\u201d to change that.")
         request += self.pointing_note(request)
-        self.trust_task = False
         self.busy.set()
         self.computer.stop_event.clear()
         self.presence.state("thinking")
@@ -103,13 +125,38 @@ class Session:
         self.presence.state("done" if self.listener is None else "listening")
 
     # ---- permission -----------------------------------------------------------------------------
+    def keep_going(self) -> None:
+        """Stop asking until the current request is done."""
+        self.trust_task = True
+        self._note("Okay, I'll keep going until it's done.")
+
+    def ask_again(self) -> None:
+        """Go back to asking before each step."""
+        self.trust_task = False
+        self._note("Okay, I'll ask before each step.")
+
+    def while_busy(self, text: str) -> bool:
+        """Handle "keep going" or "ask me" said mid-task. Returns False for anything else."""
+        if ASK_AGAIN.search(text):
+            self.ask_again()
+        elif KEEP_GOING.search(text) and not NO.match(text):
+            self.keep_going()
+        else:
+            return False
+        return True
+
+    def _note(self, text: str) -> None:
+        self.log(text)
+        if self.speaker:
+            self._say_out_loud(text)
+
     def confirm(self, name: str, args: dict) -> bool:
         """Ask before an action and wait for a spoken or typed yes/no (no means no;
-        silence for 30 seconds means no). "Yes to all" covers the rest of this request."""
+        silence for 30 seconds means no). "Keep going" covers the rest of this request."""
         if self.trust_task:
             return True
         question = f"Okay to {describe(name, args)}?"
-        self.log(f"{my_name()} asks: {question}  (say or type yes / no / yes to all)")
+        self.log(f"{my_name()} asks: {question}  (yes / no / keep going)")
         while not self._answers.empty():
             self._answers.get_nowait()
         self.awaiting.set()
@@ -124,10 +171,9 @@ class Session:
                 return False
         finally:
             self.awaiting.clear()
-        answer = strip_name(answer)  # "Squawl, yes" -> "yes"
-        ok = bool(YES.match(answer))
-        if ok and ALL.search(answer):
-            self.trust_task = True
+        ok, trust = parse_answer(answer)
+        if trust:
+            self.keep_going()
         self.presence.state("working" if ok else "thinking")
         return ok
 
@@ -182,7 +228,8 @@ class Session:
             self.stop()
             return
         if self.busy.is_set():
-            self.presence.state("asking", f"Still on the last thing. Say “{my_name()}, stop” to cancel.")
+            if not self.while_busy(request):
+                self.presence.state("asking", f"Still on the last thing. Say “{my_name()}, stop” to cancel.")
             return
         if not request:  # just "Hey Squawl"
             self.presence.state("wake")

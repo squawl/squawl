@@ -288,3 +288,45 @@ def test_custom_name_in_prompts(monkeypatch):
     assert system_prompt().startswith("You are Mister Blue,")
     assert check("Hey Mister Blue, lights off") == (True, "lights off")
     assert "named Mister Blue" in JUDGE_PROMPT.format(name="Mister Blue", reply="", heard="")
+
+
+@pytest.mark.parametrize("said,ok,trust", [
+    ("yes", True, False),
+    ("Squawl, yes", True, False),
+    ("no thanks", False, False),
+    ("keep going", True, True),
+    ("yes to all", True, True),
+    ("just do it", True, True),
+    ("sure, don't ask again", True, True),
+    ("go ahead and finish it", True, True),
+    ("a", True, True),
+    ("n", False, False),
+    ("stop", False, False),
+    ("what?", False, False),
+])
+def test_parse_answer(said, ok, trust):
+    from squawl.session import parse_answer
+    assert parse_answer(said) == (ok, trust)
+
+
+def test_request_can_skip_asking(monkeypatch):
+    monkeypatch.setattr("squawl.session.time.sleep", lambda s: None)
+    s, agent, rec = make()
+    seen = []
+    agent.ask = lambda text: seen.append(s.confirm("left_click", {})) or "Done."
+    s.ask("tidy my desktop, don't ask")
+    assert seen == [True]  # no question asked
+    agent.ask = lambda text: seen.append(s.trust_task) or "Done."
+    s.ask("tidy my desktop")
+    assert seen[-1] is False  # the next request asks again
+
+
+def test_keep_going_and_ask_me_mid_task(monkeypatch):
+    monkeypatch.setattr("squawl.session.time.sleep", lambda s: None)
+    s, agent, rec = make()
+    s.busy.set()
+    s.hear("Squawl, keep going")
+    assert s.trust_task is True
+    assert s.confirm("type", {"text": "hi"}) is True
+    s.hear("Squawl, ask me first")
+    assert s.trust_task is False

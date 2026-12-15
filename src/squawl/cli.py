@@ -18,7 +18,7 @@ from .backends import detect
 from .computer import Computer
 from .presence import Presence
 from .providers import PROVIDERS, create_agent, create_judge, default_model, detect_provider
-from .session import Session
+from .session import Session, parse_answer
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
 
@@ -80,14 +80,19 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
             print(f"squawl: can't ask before {name}: no keyboard here. Use --voice to answer out loud, "
                   f"run Squawl in a terminal, or --auto.", file=sys.stderr)
             return False
+        if session.trust_task:
+            return True
         presence.state("asking", f"May I {name.replace('_', ' ')}?")
         backend.save_focus()
-        answer = input(f"{BOLD}Allow{RESET} {_describe(name, action_args)}? [Y/n/q] ").strip().lower()
-        if answer == "q":
+        answer = input(f"{BOLD}Allow{RESET} {_describe(name, action_args)}? [Y/n/a/q] {DIM}(a = keep going){RESET} ").strip()
+        if answer.lower() == "q":
             raise KeyboardInterrupt
         backend.restore_focus()
-        presence.state("working")
-        return answer in ("", "y", "yes")
+        ok, trust = parse_answer(answer or "y")
+        if trust:
+            session.keep_going()
+        presence.state("working" if ok else "thinking")
+        return ok
 
     computer = Computer(backend, confirm=None if args.auto else confirm, presence=presence)
     presence.device(backend.kind)
@@ -218,7 +223,8 @@ def _typed(session: Session, background: bool) -> int:
         if not text:
             continue
         if session.busy.is_set():
-            print("(Squawl is busy; press the stop key to cancel)")
+            if not session.while_busy(text):
+                print(f"({name()} is busy. Say \"ask me\" or \"keep going\", or press the stop key to cancel)")
             continue
         if background:
             threading.Thread(target=session.ask, args=(text,), daemon=True).start()
