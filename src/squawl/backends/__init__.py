@@ -1,4 +1,4 @@
-"""Platform backends. `detect()` picks the right one for this machine."""
+"""Platform backends. `detect()` picks the right one for this device."""
 
 from __future__ import annotations
 

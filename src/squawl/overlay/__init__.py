@@ -6,7 +6,7 @@ instant a screenshot is taken, so the model never sees it. Every half second
 the overlay looks at what's behind Squawl and picks black or silver marks (or a
 soft white backing on busy backgrounds), so Squawl stays visible on anything.
 
-Optional install: pip install -e ".[overlay]". Needs a compositing desktop
+Optional extra: squawl[overlay]. Needs a compositing desktop
 (GNOME, KDE, and most others have one).
 """
 

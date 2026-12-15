@@ -4,7 +4,7 @@ The voice rules:
   * "Hey Squawl, ..." (or Squawl's name anywhere) is for Squawl.
   * For a few seconds after Squawl answers, you can reply without its name; the model
     checks whether you were talking to Squawl or to someone else.
-  * Anything else is ignored and never leaves your machine.
+  * Anything else is ignored and never leaves your device.
   * "Squawl, stop" (or the stop hotkey) stops Squawl mid-task.
 """
 

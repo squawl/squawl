@@ -1,6 +1,6 @@
 """Squawl listens: microphone -> detect when someone speaks -> Whisper turns it into text.
 
-Runs entirely on your machine (faster-whisper). Choose the model with
+Runs entirely on your device (faster-whisper). Choose the model with
 SQUAWL_WHISPER_MODEL (default "base.en"; "small.en" is more accurate, slower) and
 the microphone with SQUAWL_MIC (part of its name from `pactl list short sources`, or a
 sounddevice number). Without it, Squawl uses the default mic, unless that's a

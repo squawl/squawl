@@ -68,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
 
         if overlay.available():
             return overlay.run(run, color=args.color)
-        print(f"{DIM}(No on-screen Squawl: install it with  pip install -e \".[overlay]\")  {RESET}", file=sys.stderr)
+        print(f"{DIM}(No on-screen Squawl. Reinstall with  pipx install --force \"squawl[all]\")  {RESET}", file=sys.stderr)
     return run(Presence())
 
 
@@ -130,7 +130,7 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
                 listener = Listener()
                 judge = create_judge(provider, model)
         except ImportError:
-            print('squawl: voice needs extra packages:  pip install -e ".[voice]"', file=sys.stderr)
+            print('squawl: voice needs the voice extras. Reinstall with  pipx install --force "squawl[all]"', file=sys.stderr)
             return 1
 
     session = Session(agent, computer, presence, speaker=speaker, listener=listener, judge=judge,
@@ -178,7 +178,7 @@ def mic_test() -> int:
     try:
         from .voice.listen import Listener
     except ImportError:
-        print('squawl: voice needs extra packages:  pip install -e ".[voice]"', file=sys.stderr)
+        print('squawl: voice needs the voice extras. Reinstall with  pipx install --force "squawl[all]"', file=sys.stderr)
         return 1
     from .voice.addressed import check
 

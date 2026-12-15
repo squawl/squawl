@@ -1,7 +1,7 @@
 """Model providers. Each one drives the same Computer, so backends work with all of them.
 
 Squawl reads its own SQUAWL_-prefixed variables first, so its keys don't leak into
-other tools on your machine (or theirs into Squawl). The standard variable names
+other tools on your device (or theirs into Squawl). The standard variable names
 still work as a fallback.
 """
 

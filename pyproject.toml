@@ -1,11 +1,11 @@
 [project]
 name = "squawl"
 version = "0.1.0"
-description = "Open-source AI agent that sees your screen and operates your devices for you — computers, phones, and more — by text or voice."
+description = "Open-source AI agent that sees your screen and uses your devices for you, by voice or text."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
-keywords = ["ai", "agent", "computer-use", "voice-assistant", "automation", "claude", "openai"]
+keywords = ["ai", "agent", "computer-use", "voice-assistant", "automation", "claude", "openai", "anthropic"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: X11 Applications",

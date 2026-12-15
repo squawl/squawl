@@ -31,7 +31,7 @@ Run Squawl from source with `.venv/bin/squawl`. Keys and settings are in [squawl
 
 - Keep each one to one change.
 - Add or update tests. `pytest` must pass.
-- Squawl clicks and types on real machines. Anything that widens what it can do without asking needs a clear reason in the pull request.
+- Squawl clicks and types on real devices. Anything that widens what it can do without asking needs a clear reason in the pull request.
 
 ## Writing
 

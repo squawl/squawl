@@ -2,7 +2,7 @@
 works out whether you're talking to it. Everything runs locally; only what's
 meant for Squawl is sent to the AI.
 
-Optional install: pip install -e ".[voice]"
+Optional extra: squawl[voice]
 """
 
 import os

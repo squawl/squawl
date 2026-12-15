@@ -46,7 +46,7 @@ Squawl asks before every action. Answer yes, no or "yes to all", typed or spoken
 
 ### Voice
 
-Speech is transcribed on your machine. Only requests meant for Squawl reach the model.
+Speech is transcribed on your device. Only requests meant for Squawl reach the model.
 
 - "Hey Squawl, ..." is a request. So is the name anywhere in a sentence.
 - After it answers, you have 8 seconds to reply without the name. Squawl checks whether you were talking to it and stays quiet if not.
@@ -59,7 +59,7 @@ Not heard? `squawl --mic-test` shows the mic, your level and what it hears. Pick
 
 Squawl floats over your windows. Clicks pass through it, and it hides during screenshots so the model never sees it. Its marks turn silver on dark backgrounds and black on light ones.
 
-When idle, its eye follows your pointer. Say "what's this?" or "fix that" and Squawl gets the pointer position with the request. Otherwise the position stays on your machine.
+When idle, its eye follows your pointer. Say "what's this?" or "fix that" and Squawl gets the pointer position with the request. Otherwise the position stays on your device.
 
 Rename and recolor it with `--name Pixel` and `--color "#FF7EB6"`, or `SQUAWL_NAME` and `SQUAWL_COLOR`. Then "Hey Pixel" works. Avoid everyday words as names. `--no-overlay` hides it.
 
