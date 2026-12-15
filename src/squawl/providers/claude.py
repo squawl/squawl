@@ -9,6 +9,7 @@ from typing import Any, Callable
 import anthropic
 
 from ..computer import Computer, Stopped
+from ..voice.say import split
 from .common import TOOL_NAMES, TOOLS, system_prompt
 
 DEFAULT_MODEL = "claude-opus-5-5"
@@ -26,6 +27,7 @@ class ClaudeAgent:
     effort: str = "high"
     max_steps: int = 60
     fast: bool = False  # Opus 5.5 fast mode: up to ~2.5x faster output, at 2x the price
+    spoken: bool = False  # replies are read out loud
     on_text: Callable[[str], None] = print
     on_progress: Callable[[str], None] = print
     on_action: Callable[[str, dict], None] = lambda name, args: None
@@ -48,7 +50,7 @@ class ClaudeAgent:
 
     def _say(self, text: str) -> None:
         self.last_text = text
-        self.on_text(text)
+        self.on_text(split(text)[1])
 
     def _close_open_calls(self, note: str) -> None:
         last = self.messages[-1]
@@ -75,7 +77,7 @@ class ClaudeAgent:
             with self.client.beta.messages.stream(
                 model=self.model,
                 max_tokens=64000,
-                system=system_prompt(),
+                system=system_prompt(self.spoken),
                 tools=[{"type": "computer_toolset_20260801"}, *TOOLS],
                 thinking={"type": "adaptive", "display": "updates"},
                 output_config={"effort": self.effort},

@@ -29,7 +29,7 @@ overlay = ["PySide6>=6.6", "numpy>=1.26"]
 # Talk to Squawl and hear it: local speech-to-text, text-to-speech, global hotkeys
 voice = ["faster-whisper>=1.0", "piper-tts>=1.3", "sounddevice>=0.4", "numpy>=1.26"]
 all = ["squawl[overlay,voice]"]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "numpy>=1.26"]
 
 [project.urls]
 Homepage = "https://squawl.ai"

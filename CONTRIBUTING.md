@@ -18,6 +18,8 @@ python -m venv .venv
 .venv/bin/pytest
 ```
 
+`tests/test_x11.py` drives the real mouse and keyboard code on a private, invisible screen. It's skipped without `sudo apt install xvfb xdotool xclip`. New backends should get a test like it, one that brings its own window instead of relying on an installed app.
+
 Run Squawl from source with `.venv/bin/squawl`. Keys and settings are in [squawl.ai/setup.html](https://squawl.ai/setup.html).
 
 ## Where things go

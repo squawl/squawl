@@ -19,9 +19,6 @@ SQUAWL = ["squawl", "squall", "squawk", "squal", "skwal", "quall"]
 # Real words it also hears for "Squawl": they only count right after "hey".
 SQUAWL_HEY_ONLY = ["school"]
 _GREETING = r"(?:hey|hi|hello|ok|okay|yo)"
-STOP = re.compile(r"^\W*(?:stop|cancel|halt|never ?mind|abort)\b", re.I)
-# Nothing but a stop. Mid-task this works without the name.
-STOP_NOW = re.compile(r"^\W*(?:stop|cancel|halt|never ?mind|abort)(?:\s+(?:it|that|now|please|stop))*\W*$", re.I)
 
 
 @functools.lru_cache(maxsize=8)

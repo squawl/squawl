@@ -25,54 +25,18 @@ from . import pace
 from .computer import Computer
 from .presence import Presence
 from . import name as my_name
-from .voice.addressed import STOP, STOP_NOW, check, strip_name
+from . import phrases
+from .voice import say
+from .voice.addressed import check, strip_name
 
 FOLLOWUP_SECONDS = 8.0
 # After half a sentence, wait this long for the rest before asking for it.
 REST_SECONDS = 2.5
-YES = re.compile(r"^\W*(y|yes|yeah|yep|yup|sure|ok|okay|go ahead|go for it|do it|allow|please do|go|fine|confirm)\b", re.I)
-NO = re.compile(r"^\W*(n|no|nope|nah|don'?t do|do not|stop|cancel)\b", re.I)
-# Yes, and don't ask again until this task is done.
-KEEP_GOING = re.compile(r"\b(all|everything|keep going|carry on|finish it|until (it'?s|you'?re) done|don'?t ask|"
-                        r"stop asking|no more questions|for the rest|just do it)\b", re.I)
-# Said with a request: do the whole task without asking.
-NO_ASKING = re.compile(r"\b(don'?t ask|without asking|no need to ask|don'?t check with me|without checking|"
-                       r"no questions|just do it|on your own)\b", re.I)
-# The same, said mid-task. Stricter, since "make all the roofs red" is a request.
-CARRY_ON = re.compile(r"\b(keep going|carry on|finish it|don'?t ask|stop asking|no more questions|just do it)\b", re.I)
-# Said mid-task: go back to asking before each step.
-ASK_AGAIN = re.compile(r"\b(ask me|ask first|ask before|check with me)\b", re.I)
-
-# Short enough to obey mid-task without the name.
-NAMELESS = re.compile(r"^\W*(?:(?:just )?keep going|carry on|finish it|ask me(?: first)?)\W*$", re.I)
-
-# Words a finished request doesn't end on ("open the", "email it to").
-_DANGLING = re.compile(r"\b(a|an|the|and|or|but|because|to|of|for|with|from|into|my|your|his|her|their|our|if|when|um|uh)"
-                       r"\W*$|(\.\.\.|\u2026|[,\-\u2013\u2014])\s*$", re.I)
-# Said when there's nothing to add to half a sentence.
-THATS_ALL = re.compile(r"^\W*(?:no|nope|nothing|that'?s (?:it|all)|go ahead|just that|just do (?:it|that))\b", re.I)
-
-
-def unfinished(text: str) -> bool:
-    """Does this sound like someone stopped, or was cut off, mid-sentence?"""
-    return not text.rstrip().endswith("?") and bool(_DANGLING.search(text))
+ANSWER_SECONDS = 30.0
 
 
 def _trim(half: str) -> str:
     return half.rstrip(" .\u2026,-")
-
-
-def parse_answer(text: str) -> tuple[bool, bool]:
-    """A reply to "Okay to ...?" as (allowed, keep going without asking)."""
-    t = strip_name(text).strip()
-    if t.lower() == "a":
-        return True, True
-    if NO.match(t):
-        return False, False
-    if KEEP_GOING.search(t):
-        return True, True
-    return bool(YES.match(t)), False
-ANSWER_SECONDS = 30.0
 
 
 def describe(name: str, args: dict) -> str:
@@ -109,6 +73,7 @@ class Session:
         self.followup_until = 0.0
         self.task = ""  # what Squawl is working on
         self.history: deque[tuple[str, str]] = deque(maxlen=3)  # (request, reply), for the judge
+        self.said = ""  # the last reply, as spoken
         self._called = False  # you said just "Hey Squawl": the next sentence is for it
         self._held = ""  # half a sentence, waiting for the rest
         self._cut = False  # the sentence being handled was interrupted
@@ -130,7 +95,7 @@ class Session:
     def ask(self, request: str) -> str:
         """Handle one request to the end (blocking): think, act, answer."""
         self.task, self._unsure = request, ""
-        self.trust_task = bool(NO_ASKING.search(request))
+        self.trust_task = phrases.no_asking(request)
         if self.trust_task:
             self.log(f"{my_name()} won't ask until this is done. Say \u201c{my_name()}, ask me\u201d to change that.")
         request += self.pointing_note(request)
@@ -149,6 +114,7 @@ class Session:
         if self.computer.stop_event.is_set():
             self.presence.state("oops", reply)
             return reply
+        self.said, reply = say.split(reply)
         self.history.append((self.task, reply))
         self.reply(reply)
         if self.queued:
@@ -164,7 +130,7 @@ class Session:
     def reply(self, text: str) -> None:
         self.presence.state("speaking", text)
         if self.speaker:
-            self._say_out_loud(text)
+            self._say_out_loud(self.said)
         else:
             time.sleep(min(6.0, 1.5 + len(text) / 40))
         self.followup_until = time.monotonic() + FOLLOWUP_SECONDS
@@ -181,44 +147,42 @@ class Session:
         self.trust_task = False
         self._note("Okay, I'll ask before each step.")
 
-    def while_busy(self, text: str) -> bool:
-        """Handle "keep going" or "ask me" said mid-task. Returns False for anything else."""
-        if ASK_AGAIN.search(text):
-            self.ask_again()
-        elif CARRY_ON.search(text) and not STOP.match(text):
-            self.keep_going()
-        else:
-            return False
-        return True
-
     def take(self, request: str) -> None:
         """Act on something said or typed to Squawl."""
         busy = self.busy.is_set()
         new_pace = pace.change(self.computer.gap, request)
-        if STOP_NOW.match(request) or (busy and STOP.match(request) and not CARRY_ON.search(request)):
+        # By name and mid-task, anything starting with "stop" stops: "stop, that's the wrong file".
+        if phrases.STOP.match(request) or (busy and request.lower().startswith("stop")):
             self.stop()
         elif new_pace:
             label, self.computer.gap = new_pace
             self._note(f"Okay, my pace is {label} now.")
-        elif not busy:
-            threading.Thread(target=self.ask, args=(request,), daemon=True).start()
-        elif not self.while_busy(request):
+        elif busy and phrases.KEEP_GOING.match(request):
+            self.keep_going()
+        elif busy and phrases.ASK_ME.match(request):
+            self.ask_again()
+        elif busy:
             self.later(request)
+        elif self.speaker and self.said and phrases.AGAIN.match(request):
+            threading.Thread(target=self.reply, args=(self.history[-1][1],), daemon=True).start()
+        else:
+            threading.Thread(target=self.ask, args=(request,), daemon=True).start()
 
     def _note(self, text: str) -> None:
         self.log(text)
         if self.speaker:
             self._say_out_loud(text)
 
-    def confirm(self, name: str, args: dict) -> bool:
-        """Ask before an action and wait for a spoken or typed yes/no (no means no;
-        silence for 30 seconds means no). "Keep going" covers the rest of this request."""
+    def confirm(self, name: str, args: dict) -> bool | str:
+        """Ask before an action. True only for a clear yes; "keep going" covers the rest of this
+        request. Anything else is a no, returned in your words so the model knows why."""
         if self.trust_task:
             return True
         return self.ask_user(f"Okay to {describe(name, args)}?")
 
-    def ask_user(self, question: str) -> bool:
-        """Ask a yes/no question and wait for a spoken or typed answer."""
+    def ask_user(self, question: str) -> bool | str:
+        """Ask a yes/no question and wait for a spoken or typed answer: True, or what was said
+        instead of yes (empty after 30 seconds of silence)."""
         self.log(f"{my_name()} asks: {question}  (yes / no / keep going)")
         while not self._answers.empty():
             self._answers.get_nowait()
@@ -231,14 +195,14 @@ class Session:
                 answer = self._answers.get(timeout=ANSWER_SECONDS)
             except queue.Empty:
                 self.log("No answer, so I won't.")
-                return False
+                return ""
         finally:
             self.awaiting.clear()
-        ok, trust = parse_answer(answer)
+        ok, trust = phrases.parse_answer(strip_name(answer))
         if trust:
             self.keep_going()
         self.presence.state("working" if ok else "thinking")
-        return ok
+        return ok or answer
 
     def answer(self, text: str) -> bool:
         """Deliver a yes/no to a pending question. Returns False if nothing was asked."""
@@ -285,13 +249,12 @@ class Session:
             self._rest(held, text, request)
         elif named or called or forced:
             self._for_me(text, request)
-        elif unsure and (YES.match(text) or NO.match(text)):
-            if YES.match(text):
-                self._for_me(unsure, unsure)
-            else:
-                self._not_for_me(unsure)
+        elif unsure and phrases.YES.match(text):
+            self._for_me(unsure, unsure)
+        elif unsure and phrases.NO.match(text):
+            self._not_for_me(unsure)
         elif self.busy.is_set():
-            if STOP_NOW.match(text) or NAMELESS.match(text) or pace.change(0, text):
+            if any(p.match(text) for p in (phrases.STOP, phrases.KEEP_GOING, phrases.ASK_ME)) or pace.change(0, text):
                 self._for_me(text, text)
             else:  # in the background, so "stop" is still heard while the model decides
                 threading.Thread(target=self._judge, args=(text, True), daemon=True).start()
@@ -327,7 +290,7 @@ class Session:
     def _for_me(self, text: str, request: str) -> None:
         self.presence.heard(text, True)
         self.log(f"you> {text}")
-        if request and (self._cut or unfinished(request)) and not STOP.match(request):
+        if request and (self._cut or phrases.unfinished(request)) and not phrases.STOP.match(request):
             self._hold(request)
             return
         if request:
@@ -371,9 +334,9 @@ class Session:
 
     def _rest(self, half: str, text: str, request: str) -> None:
         """The next thing said after half a sentence."""
-        if STOP_NOW.match(request):
+        if phrases.STOP.match(request):
             self._for_me(text, request)
-        elif THATS_ALL.match(request):
+        elif phrases.THATS_ALL.match(request):
             self._cut = False
             self.presence.heard(text, True)
             self.log(f"you> {text}")

@@ -111,6 +111,11 @@ class Listener:
         self._closed.set()
 
     def transcribe(self, audio: np.ndarray) -> str:
+        """Speech as text. A quick check first skips typing, thuds and music."""
+        from faster_whisper.vad import get_speech_timestamps
+
+        if not get_speech_timestamps(audio):
+            return ""
         segments, _ = self.model.transcribe(audio, language="en", beam_size=1, vad_filter=False, hotwords=name() if name() == "Squawl" else f"{name()} Squawl",
                                             condition_on_previous_text=False)
         return " ".join(s.text.strip() for s in segments).strip()

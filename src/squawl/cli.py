@@ -16,12 +16,17 @@ import threading
 from . import __version__, config, hotkeys, name, pace
 from .backends import detect
 from .computer import Computer
+from .phrases import parse_answer
 from .presence import Presence
 from .providers import PROVIDERS, create_agent, create_judge, default_model, detect_provider
-from .session import Session, describe, parse_answer
+from .session import Session, describe
 from .voice.addressed import strip_name
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
+
+
+# What a key press means at a yes/no question. Enter alone is a yes only where the prompt shows [Y/n].
+_SHORT = {"": "yes", "y": "yes", "n": "no", "a": "keep going"}
 
 
 def _describe(name: str, args: dict) -> str:
@@ -87,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
 def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
     interactive = sys.stdin.isatty()
 
-    def confirm(name: str, action_args: dict) -> bool:
+    def confirm(name: str, action_args: dict) -> bool | str:
         if not interactive:
             print(f"squawl: can't ask before {name}: no keyboard here. Use --voice to answer out loud, "
                   f"run Squawl in a terminal, or --auto.", file=sys.stderr)
@@ -100,11 +105,11 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
         if answer.lower() == "q":
             raise KeyboardInterrupt
         backend.restore_focus()
-        ok, trust = parse_answer(answer or "y")
+        ok, trust = parse_answer(_SHORT.get(answer.lower(), answer))
         if trust:
             session.keep_going()
         presence.state("working" if ok else "thinking")
-        return ok
+        return ok or answer
 
     computer = Computer(backend, confirm=None if args.auto else confirm, presence=presence)
     computer.gap = args.pace
@@ -117,7 +122,7 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
     if provider == "openai":
         def approve(message: str) -> bool:
             if chat:
-                return chat.ask_user(f"Safety check: {message} Continue?")
+                return chat.ask_user(f"Safety check: {message} Continue?") is True
             presence.state("asking", message)
             backend.save_focus()
             ok = input(f"{BOLD}Safety check:{RESET} {message}\nContinue? [y/N] ").strip().lower() in ("y", "yes")
@@ -133,6 +138,7 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
     try:
         agent = create_agent(
             provider, computer=computer, model=model, effort=args.effort, max_steps=args.max_steps, fast=args.fast,
+            spoken=args.voice or args.speak,
             on_text=lambda t: print(f"{BOLD}{name()}:{RESET} {t}"),
             on_progress=progress,
             on_action=(lambda n, a: print(f"{DIM}→ {_describe(n, a)}{RESET}")) if args.auto else (lambda n, a: None),
@@ -238,14 +244,14 @@ def _typed(session: Session, background: bool) -> int:
             text = input("" if background else f"{BOLD}you>{RESET} ").strip()
         except EOFError:
             return 0
-        if session.answer(text):  # a yes/no to Squawl's question
+        if not text:
+            continue
+        if session.answer(_SHORT.get(text.lower(), text)):  # a yes/no to Squawl's question
             continue
         if text in ("exit", "quit"):
             session.presence.close()
             os._exit(0) if background else None
             return 0
-        if not text:
-            continue
         session.take(strip_name(text) or text)
 
 

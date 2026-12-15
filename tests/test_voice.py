@@ -6,12 +6,13 @@ import numpy as np
 import pytest
 
 from squawl.computer import Computer, Stopped
+from squawl import phrases
 from squawl.pace import PACES
 from squawl.presence import Presence
 from squawl.session import Session
-from squawl.voice.addressed import STOP, check
+from squawl.voice.addressed import check
 from squawl.voice.listen import RATE, FRAME, segment
-from squawl.voice.speak import clean
+from squawl.voice import say
 from test_computer import FakeBackend
 
 
@@ -37,14 +38,6 @@ def test_other_talk_is_not_the_name():
     assert check("Want to grab dinner at seven?")[0] is False
     assert check("squallsy night?")[0] is False  # the name inside a word isn't the name
     assert check("I'm going to school tomorrow.")[0] is False  # "school" only counts after "hey"
-
-
-def test_stop_words():
-    assert STOP.match("stop") and STOP.match("Never mind.") and not STOP.match("stop the music in 5 minutes".replace("stop", "play"))
-
-
-def test_clean_for_speech():
-    assert clean("**Done!** See [the docs](http://x.y) and `ls`.\n```\ncode\n```") == "Done! See the docs and ls."
 
 
 # ---- The conversation ------------------------------------------------------------------------------
@@ -85,12 +78,15 @@ def make(judge=None, delay=0.0):
     return s, agent, rec
 
 
+_sleep = time.sleep  # some tests turn time.sleep off; waiting here must still wait
+
+
 def settle(s):
     for _ in range(100):
         if not s.busy.is_set():
             break
-        time.sleep(0.02)
-    time.sleep(0.05)
+        _sleep(0.02)
+    _sleep(0.05)
 
 
 def test_hey_squawl_runs_the_request(monkeypatch):
@@ -244,20 +240,17 @@ def test_confirm_by_voice(monkeypatch):
     for said in ["Yes", "no thanks", "Squawl, yes to all"]:
         t = threading.Thread(target=lambda: results.append(s.confirm("left_click", {"coordinate": [1, 1]})))
         t.start()
-        for _ in range(100):
-            if s.awaiting.is_set():
-                break
-            time.sleep(0.01)
+        assert s.awaiting.wait(2)
         s.hear(said)  # the microphone's next sentence is the answer, no name needed
         t.join(2)
-    assert results == [True, False, True]
+    assert results == [True, "no thanks", True]
     assert s.confirm("type", {"text": "hi"}) is True  # "yes to all" covers the rest of the request
 
 
 def test_no_answer_means_no(monkeypatch):
     monkeypatch.setattr("squawl.session.ANSWER_SECONDS", 0.05)
     s, agent, rec = make()
-    assert s.confirm("key", {"text": "ctrl+w"}) is False
+    assert s.confirm("key", {"text": "ctrl+w"}) == ""
     assert "asking" in rec.states
 
 
@@ -285,22 +278,51 @@ def test_custom_name_in_prompts(monkeypatch):
 
 
 @pytest.mark.parametrize("said,ok,trust", [
-    ("yes", True, False),
-    ("Squawl, yes", True, False),
-    ("no thanks", False, False),
-    ("keep going", True, True),
-    ("yes to all", True, True),
-    ("just do it", True, True),
-    ("sure, don't ask again", True, True),
-    ("go ahead and finish it", True, True),
-    ("a", True, True),
-    ("n", False, False),
-    ("stop", False, False),
-    ("what?", False, False),
+    ("yes", True, False), ("Yes please.", True, False), ("sure, go for it", True, False), ("okay", True, False),
+    ("keep going", True, True), ("yes to all", True, True), ("just do it", True, True), ("Dont ask me again", True, True),
+    ("sure, don't ask again", True, True), ("go ahead and finish it", True, True), ("until it\u2019s done", True, True),
+    # Not a clear yes, so a no. These contain words that mean yes.
+    ("wait, don't click everything", False, False), ("that's all wrong", False, False), ("not at all", False, False),
+    ("okay wait", False, False), ("ok no", False, False), ("yes but the other one", False, False), ("go away", False, False),
+    ("just do it later", False, False), ("no thanks", False, False), ("stop", False, False), ("what?", False, False), ("", False, False),
 ])
-def test_parse_answer(said, ok, trust):
-    from squawl.session import parse_answer
-    assert parse_answer(said) == (ok, trust)
+def test_only_a_clear_yes_is_a_yes(said, ok, trust):
+    assert phrases.parse_answer(said) == (ok, trust)
+
+
+@pytest.mark.parametrize("request_,quiet", [
+    ("tidy up, don't ask", True), ("Don't ask, tidy up", True), ("tidy up without asking me please", True),
+    ("don't ask Bob, email Ann instead", False), ("book it without asking for a receipt", False), ("reply on your own letterhead", False),
+])
+def test_no_asking_must_be_about_squawl(request_, quiet):
+    assert phrases.no_asking(request_) is quiet
+
+
+def test_phrases_stay_fast_on_long_text():
+    t = time.perf_counter()
+    assert phrases.parse_answer("yes ok " * 5000 + "x") == (False, False)
+    assert time.perf_counter() - t < 1
+
+
+def test_a_request_that_mentions_a_command_is_still_a_request():
+    s, agent, rec = quick()
+    s.busy.set()
+    for said in ("remind Bob to ask me about lunch", "write it in French and just do it neatly"):
+        s.hear("Squawl, " + said)
+    assert len(s.queued) == 2 and s.trust_task is False
+
+
+def test_the_model_hears_why_you_declined():
+    s, agent, rec = quick()
+    s.computer.confirm = s.confirm
+    result = []
+    t = threading.Thread(target=lambda: result.append(s.computer.run("left_click", {"coordinate": [5, 5]})))
+    t.start()
+    assert wait_for(s.awaiting.is_set)
+    s.hear("no, the blue button")
+    t.join(3)
+    assert result[0].is_error and "no, the blue button" in result[0].content[0]["text"]
+    assert s.computer.backend.calls == []
 
 
 def test_request_can_skip_asking(monkeypatch):
@@ -364,7 +386,7 @@ def wait_for(condition):
     for _ in range(100):
         if condition():
             return True
-        time.sleep(0.02)
+        _sleep(0.02)
     return False
 
 
@@ -480,8 +502,7 @@ def test_speed_up_the_video_is_a_task():
     ("turn it on", False), ("What is this for?", False), ("open my email.", False), ("log in", False),
 ])
 def test_unfinished(text, half):
-    from squawl.session import unfinished
-    assert unfinished(text) is half
+    assert phrases.unfinished(text) is half
 
 
 def test_the_rest_is_joined_on():
@@ -538,3 +559,50 @@ def test_segment_keeps_what_you_said_when_squawl_talks_over_you():
     frames.put(np.zeros(FRAME, np.float32))
     assert wait_for(lambda: found) and L.cut
     L._closed.set()
+
+
+# ---- Reading back --------------------------------------------------------------------------------------
+def test_say_and_show_are_separate():
+    both = "<say>You're about forty dollars under budget.</say>\n\n**Total:** $412.50\n- `Summary!C14` fixed"
+    assert say.split(both) == ("You're about forty dollars under budget.", "**Total:** $412.50\n- `Summary!C14` fixed")
+    assert say.split("<say>All done.</say>") == ("All done.", "All done.")
+    assert say.split("<say>Cut off mid") == ("Cut off mid", "Cut off mid")
+
+
+def test_without_a_say_part_the_opening_is_read():
+    assert say.split("**Done!** See [the docs](http://x.y) \u2705\n```\ncode\n```")[0] == "Done! See the docs"
+    spoken, shown = say.split("This is a sentence. " * 60)
+    assert spoken.endswith("sentence.") and len(spoken) <= say.LIMIT and len(shown) > 1000
+
+
+def test_your_own_pronunciations(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    (tmp_path / "squawl").mkdir()
+    (tmp_path / "squawl" / "say.txt").write_text("# mine\nSQL = sequel\nNguyen = win\nbroken line\n")
+    assert say.speakable("Ask Nguyen about SQL, not MySQL.") == "Ask win about sequel, not MySQL."
+
+
+class FakeSpeaker:
+    def __init__(self):
+        self.said = []
+
+    def speak(self, text):
+        self.said.append(text)
+
+    def stop(self):
+        pass
+
+
+def test_speaks_one_version_shows_the_other_and_repeats():
+    s, agent, rec = make(judge=never)
+    s.speaker, agent.reply = FakeSpeaker(), "<say>It's forty dollars.</say>\n$40.00"
+    s.ask("how much")
+    assert s.speaker.said == ["It's forty dollars."] and s.history[-1] == ("how much", "$40.00")
+    s.take("say that again")
+    assert wait_for(lambda: len(s.speaker.said) == 2) and s.speaker.said[1] == "It's forty dollars."
+    assert agent.asked == ["how much"]
+
+
+def test_the_model_is_only_asked_for_speech_when_someone_listens():
+    from squawl.providers.common import system_prompt
+    assert "<say>" in system_prompt(spoken=True) and "<say>" not in system_prompt()

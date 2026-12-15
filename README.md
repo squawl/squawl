@@ -31,11 +31,11 @@ squawl                                                 # chat
 squawl --voice                                         # talk and hear answers
 ```
 
-Squawl asks before every action. Say or type yes or no. "Keep going" approves the rest of the task, and adding "don't ask" to a request skips the questions for that task. "Squawl, ask me" brings them back. `--auto` never asks.
+Squawl asks before every action. Say or type yes or no. Anything but a clear yes is a no, and Squawl takes what you said into account. "Keep going" approves the rest of the task, and adding "don't ask" to a request skips the questions for that task. "Squawl, ask me" brings them back. `--auto` never asks.
 
 You can keep typing or talking while it works. New requests wait their turn, and Squawl pauses while you use the keyboard or mouse, then returns to its own window. "Slow down" and "speed up" change its pace.
 
-**Voice.** Speech is transcribed on your device and the audio never leaves it. Say "Hey Squawl" to start. You don't need the name for 8 seconds after an answer, or while it works. In those moments the model reads what you said to decide whether it was for Squawl. If it can't tell after an answer, Squawl asks. If you get cut off mid-sentence, it waits for the rest, then asks for it. "Stop" or Ctrl+Alt+X stops it mid-task. Mic trouble? Run `squawl --mic-test`.
+**Voice.** Speech is transcribed on your device and the audio never leaves it. Say "Hey Squawl" to start. You don't need the name for 8 seconds after an answer, or while it works. In those moments the model reads what you said to decide whether it was for Squawl. If it can't tell after an answer, Squawl asks. If you get cut off mid-sentence, it waits for the rest, then asks for it. "Stop" or Ctrl+Alt+X stops it mid-task. Squawl says the short version and shows the rest. If it mispronounces a name, add a line like `Nguyen = win` to `~/.config/squawl/say.txt`. Mic trouble? Run `squawl --mic-test`.
 
 **On screen.** Squawl floats over your windows, out of the way of clicks and hidden from its own screenshots. Its eye follows your pointer, so "what's this?" works. Point at a long reply to open it. Rename and recolor it with `--name Pixel --color "#FF7EB6"`.
 

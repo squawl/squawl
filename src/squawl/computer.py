@@ -71,7 +71,7 @@ class ActionResult:
 
 
 class Computer:
-    def __init__(self, backend: Backend, confirm: Callable[[str, dict], bool] | None = None,
+    def __init__(self, backend: Backend, confirm: Callable[[str, dict], bool | str] | None = None,
                  presence: Presence | None = None) -> None:
         self.backend = backend
         self.confirm = confirm
@@ -143,22 +143,23 @@ class Computer:
         began = allowed = time.monotonic()
         thinking = began - self.last_done
         try:
-            yes = self._allowed(name, args)
+            answer = self._allowed(name, args)
             allowed = time.monotonic()
-            if not yes:
-                return ActionResult([{"type": "text", "text": "The user declined this action."}], is_error=True)
+            if answer is not True:  # only a clear yes; words mean they said something else
+                said = f' They said: "{answer}"' if answer else ""
+                return ActionResult([{"type": "text", "text": f"The user declined this action.{said}"}], is_error=True)
             return self._act(name, args)
         finally:
             self.last_done = time.monotonic()
             if self.on_timing:
                 self.on_timing(name, thinking, allowed - began, self.last_done - allowed)
 
-    def _allowed(self, name: str, args: dict[str, Any]) -> bool:
+    def _allowed(self, name: str, args: dict[str, Any]) -> bool | str:
         if name == "click_points" and self._points_problem(args.get("points")):
             return True  # nothing will happen, so don't ask
         if name not in READ_ONLY:
             self.presence.action(name, self._target(args))
-        return not self.confirm or name in HARMLESS or self.confirm(name, args)
+        return True if not self.confirm or name in HARMLESS else self.confirm(name, args)
 
     def _act(self, name: str, args: dict[str, Any]) -> ActionResult:
         if name == "click_points" and (problem := self._points_problem(args.get("points"))):

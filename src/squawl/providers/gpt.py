@@ -15,6 +15,7 @@ from typing import Any, Callable
 import openai
 
 from ..computer import Computer, Stopped
+from ..voice.say import split
 from .common import TOOL_NAMES, TOOLS, system_prompt
 
 DEFAULT_MODEL = "gpt-6.2-sol"
@@ -106,6 +107,7 @@ class OpenAIAgent:
     effort: str = "high"
     max_steps: int = 60
     fast: bool = False  # not used by OpenAI; accepted so the CLI can treat providers alike
+    spoken: bool = False  # replies are read out loud
     on_text: Callable[[str], None] = print
     on_progress: Callable[[str], None] = print
     on_action: Callable[[str, dict], None] = lambda name, args: None
@@ -126,7 +128,7 @@ class OpenAIAgent:
 
     def _say(self, text: str) -> None:
         self.last_text = text
-        self.on_text(text)
+        self.on_text(split(text)[1])
 
     def _loop(self, task: str) -> None:
         next_input: Any = [{"role": "user", "content": task}]
@@ -134,7 +136,7 @@ class OpenAIAgent:
         for _ in range(self.max_steps):
             response = self.client.responses.create(
                 model=self.model,
-                instructions=system_prompt(),
+                instructions=system_prompt(self.spoken),
                 tools=[{"type": "computer"}, *_FUNCTIONS],
                 input=next_input,
                 previous_response_id=self.previous_response_id,

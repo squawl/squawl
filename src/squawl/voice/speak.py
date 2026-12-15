@@ -2,30 +2,20 @@
 
 The default voice is calm and unhurried. Pick another with SQUAWL_VOICE: any Piper
 voice name (https://rhasspy.github.io/piper-samples/) or a path to a .onnx voice
-you've trained or have the rights to.
+you've trained or have the rights to. What it says is up to squawl.voice.say.
 """
 
 from __future__ import annotations
 
 import os
-import re
 import threading
 from pathlib import Path
 
-from . import data_dir
+from . import data_dir, say
 
 DEFAULT_VOICE = "en_US-ryan-medium"
 DEFAULT_PACE = 1.12  # a little slower than normal: calm, ship's-computer pace
-
-
-def clean(text: str) -> str:
-    """Turn a chat reply into something pleasant to hear."""
-    text = re.sub(r"```.*?```", " ", text, flags=re.S)  # skip code blocks
-    text = re.sub(r"`([^`]*)`", r"\1", text)
-    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)  # links: keep the words
-    text = re.sub(r"https?://\S+", "a link", text)
-    text = re.sub(r"[*_#>|]+", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
+PAUSE = 0.35  # seconds between paragraphs and list items
 
 
 class Speaker:
@@ -47,17 +37,22 @@ class Speaker:
         self.speaking = threading.Event()
         self._stop = threading.Event()
 
+
     def synthesize(self, text: str):
-        """Yield (sample_rate, int16 numpy array) chunks, one per sentence."""
-        for chunk in self.voice.synthesize(clean(text), syn_config=self.config):
-            yield self.voice.config.sample_rate, chunk.audio_int16_array
+        """Yield (sample_rate, int16 numpy array) chunks: sentences, with a pause between paragraphs."""
+        import numpy as np
+
+        rate = self.voice.config.sample_rate
+        for i, line in enumerate(say.speakable(text).splitlines()):
+            if i:
+                yield rate, np.zeros(int(rate * PAUSE), np.int16)
+            for chunk in self.voice.synthesize(line, syn_config=self.config):
+                yield rate, chunk.audio_int16_array
 
     def speak(self, text: str) -> None:
         """Say `text` out loud; returns when done or when stop() is called."""
         import sounddevice as sd
 
-        if not clean(text):
-            return
         self._stop.clear()
         self.speaking.set()
         try:

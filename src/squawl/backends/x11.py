@@ -73,7 +73,7 @@ class X11Backend(Backend):
     def __init__(self) -> None:
         if shutil.which("xdotool") is None:
             raise RuntimeError("xdotool not found. Install it (e.g. `sudo apt install xdotool`).")
-        self._sct = mss.mss()
+        self._sct = mss.MSS() if hasattr(mss, "MSS") else mss.mss()
         self._x = display.Display()
         # monitors[0] is the union of all screens; monitors[1] is the primary one.
         self._monitor = self._sct.monitors[1]
