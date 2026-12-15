@@ -221,6 +221,7 @@ class Session:
         try:
             if self.speaker:
                 self._say_out_loud(question)
+            self._open_mic()
             try:
                 answer = self._answers.get(timeout=ANSWER_SECONDS)
             except queue.Empty:
@@ -240,6 +241,11 @@ class Session:
             return False
         self._answers.put(text)
         return True
+
+    def _open_mic(self) -> None:
+        """Squawl expects to hear something. Only matters when the microphone is off until needed."""
+        if self.listener:
+            self.listener.open()
 
     def _say_out_loud(self, text: str) -> None:
         if self.listener:
@@ -327,6 +333,7 @@ class Session:
             self.take(request)
             return
         self._called = True  # just "Hey Squawl"
+        self._open_mic()
         self.followup_until = time.monotonic() + FOLLOWUP_SECONDS
         self.presence.state("wake")
 
@@ -334,6 +341,7 @@ class Session:
     def _hold(self, half: str) -> None:
         """Keep half a sentence until the rest arrives. Never act on it alone."""
         self._held = half
+        self._open_mic()
         self.followup_until = time.monotonic() + REST_SECONDS + FOLLOWUP_SECONDS
         if not self.busy.is_set() and not (self.listener and self.listener.paused.is_set()):
             self.presence.state("listening", f"\u201c{half} \u2026\u201d")
@@ -355,6 +363,7 @@ class Session:
             return
         self.presence.state("asking", f"I heard \u201c{half}\u201d. What's the rest?")
         self._note("I think I missed the end. What's the rest?")
+        self._open_mic()
         self.followup_until = time.monotonic() + FOLLOWUP_SECONDS
         if settled(FOLLOWUP_SECONDS):
             self._held = ""

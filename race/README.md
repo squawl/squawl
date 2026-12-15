@@ -14,6 +14,9 @@ same machine. These rules were written, and published, before any of them ran.
 - **Hands off.** If an agent asks for permission, allow it and press `h` in the script, which counts the help. The clock
   keeps running, because you'd be waiting too.
 - **Own defaults.** Squawl runs with `--auto`. Others run the way they come, on the fastest setting their plan allows.
+  Squawl also runs on its own fastest settings (`--fastest`), which cost twice as much. That's reported separately.
+- **Skydive's settings.** Action speed on Fast, microphone muted, model speed as the plan allows. It doesn't say when it's
+  finished, so it gets 30 seconds after the result is right, and then that result is checked again.
 - **Everything is published,** misses included, with the date, versions, plan and computer.
 
 We count, in this order: tasks solved, then the middle time of the solved tries, then how often someone had to help.
@@ -29,6 +32,7 @@ nothing private, so they leave out mail, calendars and real shops. Run it yourse
 python race/run.py squawl                    # all twelve, three tries each
 python race/run.py squawl --only haiku --tries 1
 python race/run.py skydive                   # shows you the text to hand over, and times it
+python race/run.py skydive --hand-over       # opens Skydive and gives it the text itself
 ```
 
 Close your own windows first: these agents send what's on the screen to the company that runs them. Only the `Race`

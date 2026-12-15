@@ -103,7 +103,34 @@ def single_keys():
         termios.tcsetattr(sys.stdin, termios.TCSADRAIN, before)
 
 
-def attempt(task: Task, who: str, folder: Path, limit: float, squawl: list[str], log: Path) -> dict:
+class HandOver:
+    """Gives Skydive a task the way a person would: its shortcut, paste, Return.
+    The shortcut is Control+Space unless you changed it (help.openai.com/articles/20001745)."""
+
+    SETTLE = 30  # seconds it gets to finish up after the result is right; it doesn't tell us when it's done
+
+    def __init__(self) -> None:
+        from squawl.backends import detect
+
+        self.mac = detect()
+
+    def send(self, text: str) -> None:
+        subprocess.run(["pbcopy"], input=text.encode(), check=True)
+        self.mac.key("ctrl+space")
+        time.sleep(2)
+        self.mac.key("cmd+v")
+        time.sleep(0.5)
+        self.mac.key("Return")
+
+    def stop(self) -> None:
+        """Esc twice ends its task and leaves it open for the next one."""
+        self.mac.key("Escape")
+        time.sleep(0.2)
+        self.mac.key("Escape")
+        time.sleep(2)
+
+
+def attempt(task: Task, who: str, folder: Path, limit: float, squawl: list[str], log: Path, hands: HandOver | None = None) -> dict:
     Pages.web.clear()
     fresh(folder)
     task.setup(folder)
@@ -118,10 +145,13 @@ def attempt(task: Task, who: str, folder: Path, limit: float, squawl: list[str],
         started, over, keys = time.monotonic(), lambda pressed: agent.poll() is not None, contextlib.nullcontext()
     else:
         print(f"\n  Give {who} exactly this:\n\n    {task.say}\n")
-        if MAC:
-            subprocess.run(["pbcopy"], input=task.say.encode())
-            print("  It's on your clipboard.")
-        input("  Press Enter here at the moment you send it. ")
+        if hands:
+            hands.send(task.say)
+        else:
+            if MAC:
+                subprocess.run(["pbcopy"], input=task.say.encode())
+                print("  It's on your clipboard.")
+            input("  Press Enter here at the moment you send it. ")
         print("  h = I had to help or allow something   d = it says it's done   x = it gave up")
         started, over, keys = time.monotonic(), lambda pressed: pressed in ("d", "x"), single_keys()
     with keys:
@@ -130,11 +160,13 @@ def attempt(task: Task, who: str, folder: Path, limit: float, squawl: list[str],
             result["helped"] += pressed == "h"
             if result["seconds"] is None and right():
                 result["seconds"] = round(now, 1)
-                limit = min(limit, now + 90)  # it may still be checking its work
+                limit = min(limit, now + (hands.SETTLE if hands else 90))  # it may still be checking its work
             if over(pressed):
                 result["finished"] = round(now, 1)
                 break
             time.sleep(0.5)
+    if hands:
+        hands.stop()
     time.sleep(1)
     if result["seconds"] is None and right():
         result["seconds"] = result["finished"] or round(limit, 1)
@@ -162,10 +194,15 @@ def main() -> int:
     p.add_argument("--tries", type=int, default=3)
     p.add_argument("--limit", type=float, default=600, help="seconds per try")
     p.add_argument("--note", default="", help="plan, speed setting and version, for the results file")
+    p.add_argument("--fastest", action="store_true", help="Squawl on its fastest settings, which cost twice as much. Reported separately")
+    p.add_argument("--hand-over", action="store_true", help="give Skydive its tasks by itself, with Control+Space")
     p.add_argument("--yes", action="store_true", help="don't ask before closing windows")
     args = p.parse_args()
     who = args.who.lower()
     squawl = [str(Path(sys.executable).with_name("squawl"))]
+    if args.fastest:
+        squawl += ["--fast", "--pace", "fast"]
+        args.note = args.note or "fastest settings: --fast --pace fast"
     tasks = [t for t in TASKS if args.only in t.name and (MAC or not t.mac_only)]
     if not tasks:
         return p.error("no such task")
@@ -173,24 +210,28 @@ def main() -> int:
     print("Close your own windows first. TextEdit, Preview and Finder windows are closed without saving between tries.")
     if not args.yes and input("Ready? [y/N] ").strip().lower() != "y":
         return 1
+    hands = HandOver() if args.hand_over else None
     folder = Path.home() / "Desktop" / "Race"
     server = ThreadingHTTPServer(("127.0.0.1", 8123), partial(Pages, directory=str(HERE / "site")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     was_dark, now = dark(), datetime.now(timezone.utc)
-    version = subprocess.run([*squawl, "--version"], capture_output=True, text=True).stdout.strip() if who == "squawl" else ""
-    out = HERE / "results" / f"{who}-{now:%Y%m%d-%H%M%S}.json"
+    version = subprocess.run([squawl[0], "--version"], capture_output=True, text=True).stdout.strip() if who == "squawl" else ""
+    label = who + ("-fastest" if args.fastest else "")
+    out = HERE / "results" / f"{label}-{now:%Y%m%d-%H%M%S}.json"
     logs = HERE / "logs"
     out.parent.mkdir(exist_ok=True)
     logs.mkdir(exist_ok=True)
     chip = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip() if MAC else platform.processor()
-    record = {"who": who, "version": version, "note": args.note, "date": f"{now:%Y-%m-%d}", "system": f"macOS {platform.mac_ver()[0]}" if MAC else platform.platform(),
+    record = {"who": label, "version": version, "note": args.note, "date": f"{now:%Y-%m-%d}", "system": f"macOS {platform.mac_ver()[0]}" if MAC else platform.platform(),
               "chip": chip, "limit": args.limit, "tries": []}
     try:
         for n in range(1, args.tries + 1):  # a full round at a time, so a slow hour hits every task alike
             for task in tasks:
                 tidy_windows()
                 print(f"\n{task.name}, try {n}...", flush=True)
-                r = attempt(task, who, folder, args.limit, squawl, logs / f"{who}-{task.name}-{n}.txt")
+                r = attempt(task, who, folder, args.limit, squawl, logs / f"{label}-{task.name}-{n}.txt", hands)
+                if args.fastest and "dollars" in r:
+                    r["dollars"] = round(r["dollars"] * 2, 4)  # fast mode's price
                 record["tries"].append({"try": n, **r})
                 out.write_text(json.dumps(record, indent=1) + "\n")
                 print(f"  {'solved in ' + str(r['seconds']) + ' s' if r['solved'] else 'missed'}"
@@ -205,7 +246,7 @@ def main() -> int:
             shutil.rmtree(folder)
     done = record["tries"]
     solved = sorted(r["seconds"] for r in done if r["solved"])
-    print(f"\n{who}: solved {len(solved)} of {len(done)}" + (f", middle time {solved[len(solved) // 2]} s" if solved else "")
+    print(f"\n{label}: solved {len(solved)} of {len(done)}" + (f", middle time {solved[len(solved) // 2]} s" if solved else "")
           + (f", about ${sum(r.get('dollars', 0) for r in done):.2f} in all" if who == "squawl" else ""))
     print(f"Saved {out}")
     return 0

@@ -41,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--voice", action="store_true", help='talk to Squawl ("Hey Squawl, ...") and hear its answers')
     parser.add_argument("--speak", action="store_true", help="type to Squawl but hear its answers")
     parser.add_argument("--mic-test", action="store_true", help="check your microphone: shows your level and what Squawl hears")
+    parser.add_argument("--listen", choices=["always", "key"], help="with --voice: listen all the time, or keep the microphone off until you "
+                                                                  "press the talk key (default: $SQUAWL_LISTEN, else always)")
     parser.add_argument("--no-overlay", action="store_true", help="don't show Squawl on the screen")
     parser.add_argument("--name", help="what you call your Squawl, e.g. 'Pixel' (default: $SQUAWL_NAME, else Squawl)")
     parser.add_argument("--color", help="Squawl's color, e.g. '#FF7EB6' (default: $SQUAWL_COLOR)")
@@ -163,7 +165,7 @@ def _run(args, provider: str, model: str, backend, presence: Presence, home: str
             if args.voice:
                 from .voice.listen import Listener
 
-                listener = Listener()
+                listener = Listener(by_key=(args.listen or os.environ.get("SQUAWL_LISTEN", "always")).strip().lower() == "key")
                 judge = create_judge(provider, model)
         except ImportError:
             print('squawl: voice needs the voice extras. Reinstall with  pipx install --force "squawl[all]"', file=sys.stderr)
@@ -200,7 +202,10 @@ def _run(args, provider: str, model: str, backend, presence: Presence, home: str
             return 0
         if listener:
             talk = hotkeys.pretty(os.environ.get("SQUAWL_TALK_KEY", hotkeys.TALK_KEY))
-            print(f'{BOLD}Listening{RESET} on {listener.mic_name}. Say "Hey {name()}, ..." or press {talk}. You can also type.')
+            if listener.by_key:
+                print(f"{BOLD}Press {talk} to talk.{RESET} The microphone ({listener.mic_name}) is off until then. You can also type.")
+            else:
+                print(f'{BOLD}Listening{RESET} on {listener.mic_name}. Say "Hey {name()}, ..." or press {talk}. You can also type.')
             threading.Thread(target=_typed, args=(session, True), daemon=True).start()
             session.listen_forever()
             return 0

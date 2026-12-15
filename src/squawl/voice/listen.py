@@ -5,6 +5,9 @@ SQUAWL_WHISPER_MODEL (default "base.en"; "small.en" is more accurate, slower) an
 the microphone with SQUAWL_MIC (part of its name from `pactl list short sources`, or a
 sounddevice number). Without it, Squawl uses the default mic, unless that's a
 virtual device (loopback/monitor), in which case it picks a real one, USB first.
+
+With SQUAWL_LISTEN=key the microphone is off until you press the talk key, or Squawl asks
+you something. It closes again after one sentence, or a few seconds of silence.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ import sys
 import threading
 import time
 from collections import deque
-from typing import Iterator
+from typing import Callable, Iterator
 
 import numpy as np
 
@@ -26,6 +29,7 @@ from . import data_dir
 
 RATE = 16000
 FRAME = 480  # 30 ms
+QUIET_SECONDS = 8.0  # with the talk key: how long to wait for someone to start talking
 
 
 def _sources() -> tuple[list[str], str]:
@@ -73,7 +77,7 @@ def by_name(wanted: str) -> int | None:
 
 
 class Listener:
-    def __init__(self, model: str | None = None, mic: str | int | None = None) -> None:
+    def __init__(self, model: str | None = None, mic: str | int | None = None, by_key: bool = False) -> None:
         from faster_whisper import WhisperModel
 
         self.model = WhisperModel(model or os.environ.get("SQUAWL_WHISPER_MODEL", "base.en"),
@@ -95,6 +99,9 @@ class Listener:
         self.started = 0.0  # when the current sentence began (time.monotonic)
         self.hearing = False  # someone is talking, or their words are being worked out
         self.cut = False  # the current sentence was interrupted, by Squawl talking or by its length
+        self.by_key = by_key  # only open the microphone when asked to
+        self._open = threading.Event()
+        self._give_up = float("inf")  # when to close it again if nobody speaks
         self._forced = threading.Event()
         self._closed = threading.Event()
 
@@ -115,6 +122,15 @@ class Listener:
     def push_to_talk(self) -> None:
         """The next thing you say counts as meant for Squawl (no name needed)."""
         self._forced.set()
+        self.open()
+
+    def open(self) -> None:
+        """Turn the microphone on for one sentence. Does nothing if it's always on."""
+        self._open.set()
+
+    def finished(self) -> bool:
+        """Should the microphone close now?"""
+        return self._closed.is_set() or (time.monotonic() > self._give_up and not self.hearing and not self.paused.is_set())
 
     def take_forced(self) -> bool:
         forced = self._forced.is_set()
@@ -138,17 +154,29 @@ class Listener:
         """Yield each thing someone says, as text."""
         import sounddevice as sd
 
-        frames: queue.Queue[np.ndarray] = queue.Queue()
+        while not self._closed.is_set():
+            if self.by_key:
+                if not self._open.wait(0.2):
+                    continue
+                self._open.clear()
+                self._give_up = time.monotonic() + QUIET_SECONDS
+            frames: queue.Queue[np.ndarray] = queue.Queue()
+            heard = None
+            with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=FRAME, device=self.mic,
+                                callback=lambda data, *_, frames=frames: frames.put(data[:, 0].copy())):
+                if self.by_key:
+                    heard = next(self._sentences(frames), None)
+                else:
+                    yield from self._sentences(frames)
+            self.level, self.hearing = 0.0, False
+            if heard:  # the microphone is already off again
+                yield heard
 
-        def callback(indata, _frames, _time, _status):
-            frames.put(indata[:, 0].copy())
-
-        with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=FRAME,
-                            device=self.mic, callback=callback):
-            for audio in segment(frames, self):
-                text = self.transcribe(audio)
-                if text and not _noise(text):
-                    yield text
+    def _sentences(self, frames: "queue.Queue[np.ndarray]") -> Iterator[str]:
+        for audio in segment(frames, self, self.finished):
+            text = self.transcribe(audio)
+            if text and not _noise(text):
+                yield text
 
 
 def _noise(text: str) -> bool:
@@ -157,14 +185,15 @@ def _noise(text: str) -> bool:
     return t in {"", "you", "thank you", "thanks for watching", "bye"} or len(t) < 2
 
 
-def segment(frames: "queue.Queue[np.ndarray]", listener: Listener) -> Iterator[np.ndarray]:
+def segment(frames: "queue.Queue[np.ndarray]", listener: Listener, done: Callable[[], bool] | None = None) -> Iterator[np.ndarray]:
     """Cut a stream of 30 ms frames into utterances, using loudness against a
     moving noise floor (simple, no extra models)."""
     floor = 0.004
     pre = deque(maxlen=10)  # keep 300 ms before speech starts
     speech: list[np.ndarray] = []
     loud = quiet = 0
-    while not listener._closed.is_set():
+    done = done or listener._closed.is_set
+    while not done():
         try:
             f = frames.get(timeout=0.5)
         except queue.Empty:

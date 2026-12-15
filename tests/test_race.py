@@ -127,3 +127,30 @@ def test_pages_report_what_was_done():
     finally:
         server.shutdown()
         race.Pages.web.clear()
+
+
+def test_handing_over_starts_the_clock_after_sending(tmp_path, monkeypatch):
+    """A pretend agent that gets the job done two seconds in, and one that undoes it again."""
+    monkeypatch.setattr(race, "opened", lambda task, folder: None)
+    monkeypatch.setattr(race.sys.stdin, "isatty", lambda: False, raising=False)
+
+    class Hands:
+        SETTLE = 1
+        sent, stopped = [], 0
+
+        def __init__(self, undo):
+            self.undo = undo
+
+        def send(self, text):
+            self.sent.append(text)
+            threading.Timer(0.8, lambda: race.Pages.web.update(answer=["1987"])).start()
+            if self.undo:
+                threading.Timer(1.6, lambda: race.Pages.web.update(answer=["1987", "1979"])).start()
+
+        def stop(self):
+            type(self).stopped += 1
+
+    good = race.attempt(TASK["question"], "skydive", tmp_path / "Race", 6, [], tmp_path / "log", Hands(undo=False))
+    assert good["solved"] and 0.5 <= good["seconds"] <= 2 and Hands.sent == [TASK["question"].say] and Hands.stopped == 1
+    undone = race.attempt(TASK["question"], "skydive", tmp_path / "Race", 6, [], tmp_path / "log", Hands(undo=True))
+    assert not undone["solved"] and undone["seconds"] is None

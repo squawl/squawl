@@ -43,6 +43,7 @@ You can keep typing or talking while it works. New requests wait their turn, and
 | Option | |
 |---|---|
 | `--speak` | Type and hear answers |
+| `--listen key` | Microphone off until you press Ctrl+Alt+Space, or Squawl asks you something |
 | `--no-overlay` | Hide the mascot |
 | `--provider` | `anthropic` or `openai` (default: whichever key is set) |
 | `--model` | Default `claude-opus-5-5` or `gpt-6.2-sol` |

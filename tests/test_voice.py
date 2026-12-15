@@ -66,6 +66,10 @@ class FakeListener:
     def __init__(self):
         self.paused = threading.Event()
         self.forced = self.hearing = False
+        self.opened = 0
+
+    def open(self):
+        self.opened += 1
 
     def take_forced(self):
         f, self.forced = self.forced, False
@@ -606,3 +610,79 @@ def test_speaks_one_version_shows_the_other_and_repeats():
 def test_the_model_is_only_asked_for_speech_when_someone_listens():
     from squawl.providers.common import system_prompt
     assert "<say>" in system_prompt(spoken=True) and "<say>" not in system_prompt()
+
+
+# ---- Microphone off until you press the key --------------------------------------------------------------
+class FakeMic:
+    """Stands in for sounddevice. Speaks one sentence each time it's opened, or stays silent."""
+
+    def __init__(self, speaks):
+        self.on, self.opened, self.speaks = False, 0, speaks
+
+    def InputStream(self, callback, **_):  # noqa: N802
+        mic = self
+
+        class Stream:
+            def __enter__(self):
+                mic.on, mic.opened = True, mic.opened + 1
+                for level, n in ((0, 20), (0.3 if mic.speaks else 0, 30), (0, 40)):
+                    for _ in range(n):
+                        callback(np.full((FRAME, 1), level, np.float32), None, None, None)
+
+            def __exit__(self, *_):
+                mic.on = False
+        return Stream()
+
+
+def key_listener(monkeypatch, speaks=True):
+    import sys
+
+    from squawl.voice import listen as L
+    mic = FakeMic(speaks)
+    monkeypatch.setitem(sys.modules, "sounddevice", mic)
+    monkeypatch.setattr(L, "QUIET_SECONDS", 0.2)
+    listener = L.Listener.__new__(L.Listener)
+    listener.mic, listener.level, listener.hearing, listener.cut, listener.started = None, 0.0, False, False, 0.0
+    listener.by_key, listener._give_up = True, float("inf")
+    listener.paused, listener._open, listener._forced, listener._closed = (threading.Event() for _ in range(4))
+    listener.transcribe = lambda audio: "open my email"
+    return listener, mic
+
+
+def test_the_microphone_stays_off_until_the_key(monkeypatch):
+    listener, mic = key_listener(monkeypatch)
+    heard = []
+
+    def run():
+        for text in listener.utterances():
+            heard.append((text, mic.on, listener.take_forced()))
+
+    threading.Thread(target=run, daemon=True).start()
+    _sleep(0.4)
+    assert mic.opened == 0 and heard == []
+    for n in (1, 2):
+        listener.push_to_talk()
+        assert wait_for(lambda n=n: len(heard) == n)
+        assert heard[-1] == ("open my email", False, True)  # off again before Squawl acts, and no name needed
+        assert mic.opened == n
+    _sleep(0.3)
+    assert mic.opened == 2 and not mic.on
+    listener.close()
+
+
+def test_the_microphone_closes_again_if_nobody_speaks(monkeypatch):
+    listener, mic = key_listener(monkeypatch, speaks=False)
+    threading.Thread(target=lambda: list(listener.utterances()), daemon=True).start()
+    listener.push_to_talk()
+    assert wait_for(lambda: mic.opened == 1)
+    assert wait_for(lambda: not mic.on)
+    listener.close()
+
+
+def test_squawl_opens_the_microphone_when_it_expects_an_answer(monkeypatch):
+    monkeypatch.setattr("squawl.session.ANSWER_SECONDS", 0.05)
+    s, agent, rec = quick(judge=never)
+    s.confirm("key", {"text": "Return"})
+    assert s.listener.opened == 1
+    s.hear("Hey Squawl")
+    assert s.listener.opened == 2
