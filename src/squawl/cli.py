@@ -194,6 +194,9 @@ def _run(args, provider: str, model: str, backend, presence: Presence, home: str
     try:
         if args.task:
             session.ask(" ".join(args.task))
+            if args.timings:
+                u = agent.usage
+                print(f"{DIM}  total: {u['calls']} calls, {u['in']} in, {u['cached']} cached, {u['written']} written, {u['out']} out{RESET}")
             return 0
         if listener:
             talk = hotkeys.pretty(os.environ.get("SQUAWL_TALK_KEY", hotkeys.TALK_KEY))

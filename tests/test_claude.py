@@ -57,3 +57,12 @@ def test_own_tool_results_do_not_name_the_toolset():
     assert "toolset_name" not in own and "is_error" not in own
     assert member["toolset_name"] == "computer"
     assert len([c for c in backend.calls if c[0] == "click"]) == 3
+
+
+def test_tokens_are_added_up():
+    used = NS(input_tokens=100, cache_read_input_tokens=2000, cache_creation_input_tokens=None, output_tokens=30)
+    acting = NS(content=[tool_use("t1")], stop_reason="tool_use", usage=used)
+    done = NS(content=[NS(type="text", text="Done.")], stop_reason="end_turn", usage=used)
+    agent = ClaudeAgent(computer=Computer(FakeBackend()), client=FakeClient([acting, done]), on_text=lambda t: None)
+    agent.ask("go")
+    assert dict(agent.usage) == {"calls": 2, "in": 200, "cached": 4000, "written": 0, "out": 60}

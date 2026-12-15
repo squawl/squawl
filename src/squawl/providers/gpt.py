@@ -9,6 +9,7 @@ squawl.computer and the platform backends.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -16,7 +17,7 @@ import openai
 
 from ..computer import Computer, Stopped
 from ..voice.say import split
-from .common import TOOL_NAMES, TOOLS, system_prompt
+from .common import TOOL_NAMES, TOOLS, count, system_prompt
 
 DEFAULT_MODEL = "gpt-6.2-sol"
 
@@ -107,6 +108,7 @@ class OpenAIAgent:
     effort: str = "high"
     max_steps: int = 60
     fast: bool = False  # not used by OpenAI; accepted so the CLI can treat providers alike
+    usage: Counter = field(default_factory=Counter)  # tokens so far, for --timings
     spoken: bool = False  # replies are read out loud
     on_text: Callable[[str], None] = print
     on_progress: Callable[[str], None] = print
@@ -143,6 +145,7 @@ class OpenAIAgent:
                 reasoning={"effort": _EFFORT[self.effort], "summary": "auto"},
             )
             self.previous_response_id = response.id
+            count(self.usage, response, "input_tokens", "", "", "output_tokens")
 
             outputs = []
             for item in response.output:

@@ -1,6 +1,20 @@
 """Pieces shared by every model provider."""
 
+from __future__ import annotations
+
+from collections import Counter
+
 from .. import name
+
+
+
+def count(total: Counter, response: object, fresh: str, cached: str, written: str, out: str) -> None:
+    """Add one answer's tokens to the total."""
+    total["calls"] += 1
+    used = getattr(response, "usage", None)
+    for kind, field in (("in", fresh), ("cached", cached), ("written", written), ("out", out)):
+        total[kind] += (getattr(used, field, 0) or 0) if field else 0
+
 
 SYSTEM_PROMPT = """You are {name}, an assistant that operates the user's computer for them.
 You see the screen through screenshots and act with the mouse and keyboard.

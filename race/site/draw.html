@@ -1,0 +1,13 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Draw</title><link rel="stylesheet" href="style.css"><h1 style="margin:0 0 8px">Draw</h1>
+<p id="bar" style="display:flex;gap:10px;margin:0 0 10px"></p><canvas id="c" width="800" height="500" style="border:2px solid #16181d;border-radius:12px;touch-action:none;cursor:crosshair"></canvas>
+<script src="send.js"></script><script>
+const g = c.getContext("2d"); let color = "black", last = null, dots = [];
+for (const k of ["black", "red", "blue", "green"]) { const b = document.createElement("button"); b.textContent = k[0].toUpperCase() + k.slice(1); b.style.background = k; b.onclick = () => { color = k; for (const x of bar.children) x.style.outline = ""; b.style.outline = "3px solid #9ab"; }; bar.append(b); }
+const clear = document.createElement("button"); clear.textContent = "Clear"; clear.style.background = "#667"; clear.onclick = () => { g.clearRect(0, 0, 800, 500); dots = []; }; bar.append(clear);
+const done = document.createElement("button"); done.textContent = "Done"; done.onclick = () => send("drawing", dots.every((d) => d[2] === "red") ? dots.map((d) => [d[0], d[1]]) : []); bar.append(done);
+const at = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * 800 / r.width, (e.clientY - r.top) * 500 / r.height]; };
+c.onpointerdown = (e) => { last = at(e); c.setPointerCapture(e.pointerId); dots.push([...last, color]); g.fillStyle = color; g.beginPath(); g.arc(...last, 4, 0, 7); g.fill(); };
+c.onpointermove = (e) => { if (!last) return; const p = at(e); g.strokeStyle = color; g.lineWidth = 8; g.lineCap = "round"; g.beginPath(); g.moveTo(...last); g.lineTo(...p); g.stroke();
+  const n = Math.max(1, Math.ceil(Math.hypot(p[0] - last[0], p[1] - last[1]) / 8)); for (let i = 1; i <= n; i++) dots.push([last[0] + (p[0] - last[0]) * i / n, last[1] + (p[1] - last[1]) * i / n, color]); last = p; };
+c.onpointerup = () => { last = null; };
+</script></html>

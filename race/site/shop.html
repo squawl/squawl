@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Shop</title><link rel="stylesheet" href="style.css"><p><a href="shops.html">All shops</a></p><h1 id="t"></h1><div id="list"></div><p id="ship"></p><p id="msg" style="font-weight:700"></p>
+<script src="send.js"></script><script>
+// Cheapest on the shelf isn't cheapest once it's delivered.
+const S = { north: ["North Street Mugs", "Delivery: $6.50 per order.", { Red: 8.00, Blue: 9.00, Green: 8.50 }], harbor: ["Harbor Kitchen", "Delivery: $2.00 per order.", { Blue: 14.20, White: 11.00 }],
+  south: ["South Side Supply", "Free delivery on everything.", { Green: 12.00, Yellow: 10.50, Blue: 13.75 }] };
+const id = location.search.slice(1), [name, ship, mugs] = S[id]; t.textContent = name; document.getElementById("ship").textContent = ship;
+for (const [color, price] of Object.entries(mugs)) { const d = document.createElement("div"); d.className = "card"; d.innerHTML = `<b>${color} mug</b> $${price.toFixed(2)} `;
+  const b = document.createElement("button"); b.textContent = "Add to cart"; b.onclick = () => { send("cart+", color === "Blue" ? id : id + " " + color); msg.textContent = `${color} mug added to your cart.`; }; d.append(b); list.append(d); }
+</script></html>

@@ -231,3 +231,6 @@ art/preview.html
 
 # The built website
 _site/
+
+# What agents said during the race
+race/logs/

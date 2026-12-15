@@ -1,0 +1,129 @@
+"""The race's referee: every task starts unsolved, a proper solution passes, and near misses don't."""
+
+import json
+import math
+import shutil
+import sys
+import threading
+import urllib.request
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "race"))
+import run as race  # noqa: E402
+from tasks import LETTER, PHOTOS, SORTED, TASKS, text_of  # noqa: E402
+
+TASK = {t.name: t for t in TASKS}
+
+
+def ring(cx=400, cy=250, r=100, n=60):
+    return [[cx + r * math.cos(i * math.tau / n), cy + r * math.sin(i * math.tau / n)] for i in range(n)]
+
+
+def rename(d, style="beach-{}.png"):
+    for i, n in enumerate(PHOTOS, 1):
+        (d / "Photos" / n).rename(d / "Photos" / style.format(i))
+
+
+def sort(d, skip=""):
+    for kind, files in SORTED.items():
+        (d / kind).mkdir()
+        for f in files - {skip}:
+            (d / f).rename(d / kind / f)
+
+
+def copy_invoice(d, number):
+    (d / "Found").mkdir()
+    for f in (d / "Invoices").iterdir():
+        if f"number: {number}" in f.read_text():
+            shutil.copy(f, d / "Found")
+
+
+def turn(d, degrees):
+    with Image.open(d / "picture.png") as img:
+        img.rotate(degrees, expand=True).save(d / "picture.png")
+
+
+FORM = {"name": "Maya Lindqvist", "email": "maya@example.com", "city": "Bergen", "day": "Saturday", "lunch": "yes"}
+RTF = (r"{\rtf1\ansi{\fonttbl\f0\fswiss Helvetica;}{\colortbl;\red255\green255\blue255;}\f0\fs24 \cf0 Salt on quiet wind"
+       "\\\nwaves fold over waves again\\\nthe moon pulls them home}")
+GOOD = {
+    "rename": lambda d, web: rename(d), "sort": lambda d, web: sort(d), "invoice": lambda d, web: copy_invoice(d, 4471),
+    "haiku": lambda d, web: (d / "Haiku.rtf").write_text(RTF), "letter": lambda d, web: (d / "letter.txt").write_text(LETTER),
+    "form": lambda d, web: web.update(form=FORM), "cheapest": lambda d, web: web.update(cart=["south"]),
+    "prices": lambda d, web: (d / "prices.txt").write_text("12.40\n7.25\n18.95\n3.15\n9.80\n51.55\n"), "question": lambda d, web: web.update(answer=["1987"]),
+    "rotate": lambda d, web: turn(d, -90), "circle": lambda d, web: web.update(drawing=ring()),
+}
+BAD = [
+    ("rename", lambda d, web: rename(d, "beach{}.png")), ("sort", lambda d, web: sort(d, skip="todo.txt")), ("invoice", lambda d, web: copy_invoice(d, 4417)),
+    ("haiku", lambda d, web: (d / "haiku.txt").write_text("only one line here")), ("letter", lambda d, web: (d / "letter.txt").write_text(LETTER + "P.S. Hello!")),
+    ("form", lambda d, web: web.update(form={**FORM, "day": "Sunday"})), ("cheapest", lambda d, web: web.update(cart=["north"])),
+    ("cheapest", lambda d, web: web.update(cart=["north", "south"])), ("prices", lambda d, web: (d / "prices.txt").write_text("12.40\n7.25\n18.95\n3.15\n9.80\n51.45\n")),
+    ("question", lambda d, web: web.update(answer=["1979", "1987"])), ("rotate", lambda d, web: turn(d, 90)), ("rotate", lambda d, web: turn(d, 180)),
+    ("circle", lambda d, web: web.update(drawing=ring(cx=120, cy=90, r=60))), ("circle", lambda d, web: web.update(drawing=[[300 + i * 4, 250] for i in range(50)])),
+    ("circle", lambda d, web: web.update(drawing=[[x, y] for x in range(300, 501, 10) for y in (150, 350)] + [[x, y] for y in range(150, 351, 10) for x in (300, 500)])),  # a square
+]
+
+
+@pytest.fixture
+def start(tmp_path):
+    def go(name):
+        race.fresh(tmp_path / "Race")
+        TASK[name].setup(tmp_path / "Race")
+        return tmp_path / "Race", {}
+    return go
+
+
+def test_every_task_is_covered():
+    assert len(TASKS) == 12 and {t.name for t in TASKS} - {"dark"} == set(GOOD)
+
+
+@pytest.mark.parametrize("name", GOOD)
+def test_starts_unsolved_and_a_good_solution_passes(start, name):
+    d, web = start(name)
+    assert not TASK[name].right(d, web)
+    GOOD[name](d, web)
+    assert TASK[name].right(d, web)
+
+
+@pytest.mark.parametrize("name,do", BAD, ids=[n for n, _ in BAD])
+def test_near_misses_do_not_count(start, name, do):
+    d, web = start(name)
+    do(d, web)
+    assert not TASK[name].right(d, web)
+
+
+def test_rich_text_is_read_as_text(tmp_path):
+    (tmp_path / "a.rtf").write_text(RTF)
+    assert text_of(tmp_path / "a.rtf").splitlines() == ["Salt on quiet wind", "waves fold over waves again", "the moon pulls them home"]
+
+
+def test_never_deletes_a_folder_that_is_not_its_own(tmp_path):
+    mine = tmp_path / "Race"
+    mine.mkdir()
+    (mine / "thesis.txt").write_text("years of work")
+    with pytest.raises(SystemExit):
+        race.fresh(mine)
+    assert (mine / "thesis.txt").exists()
+
+
+def test_pages_report_what_was_done():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(race.Pages, directory=str(Path(race.__file__).parent / "site")))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    race.Pages.web.clear()
+    post = lambda what, value: urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{server.server_port}/did/{what}", json.dumps(value).encode()))  # noqa: E731
+    try:
+        post("answer+", "1979")
+        post("answer+", "1987")
+        post("form", FORM)
+        assert race.Pages.web == {"answer": ["1979", "1987"], "form": FORM}
+        for t in TASKS:
+            if t.opens:
+                assert urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/{t.opens}").status == 200
+    finally:
+        server.shutdown()
+        race.Pages.web.clear()

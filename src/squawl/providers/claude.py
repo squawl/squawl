@@ -3,6 +3,7 @@ computer-use calls it asks for, send the results back, repeat until done."""
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -10,7 +11,7 @@ import anthropic
 
 from ..computer import Computer, Stopped
 from ..voice.say import split
-from .common import TOOL_NAMES, TOOLS, system_prompt
+from .common import TOOL_NAMES, TOOLS, count, system_prompt
 
 DEFAULT_MODEL = "claude-opus-5-5"
 
@@ -27,6 +28,7 @@ class ClaudeAgent:
     effort: str = "high"
     max_steps: int = 60
     fast: bool = False  # Opus 5.5 fast mode: up to ~2.5x faster output, at 2x the price
+    usage: Counter = field(default_factory=Counter)  # tokens so far, for --timings
     spoken: bool = False  # replies are read out loud
     on_text: Callable[[str], None] = print
     on_progress: Callable[[str], None] = print
@@ -88,6 +90,7 @@ class ClaudeAgent:
                 **extra,
             ) as stream:
                 response = stream.get_final_message()
+            count(self.usage, response, "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")
 
             # Keep the history append-only: send every block back unchanged
             # (thinking blocks are only valid in the conversation that made them).
