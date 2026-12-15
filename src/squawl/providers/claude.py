@@ -1,0 +1,133 @@
+"""Claude (Anthropic API) agent: send the conversation to Claude, run the
+computer-use calls it asks for, send the results back, repeat until done."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+import anthropic
+
+from ..computer import Computer, Stopped
+from .common import system_prompt
+
+DEFAULT_MODEL = "claude-opus-5-5"
+
+BETAS = [
+    "server-side-fallback-2026-07-01",  # retry on a fallback model if a request is declined
+    "thinking-display-updates-2026-08-18",  # short progress notes between tool calls
+]
+
+
+@dataclass
+class ClaudeAgent:
+    computer: Computer
+    model: str = DEFAULT_MODEL
+    effort: str = "high"
+    max_steps: int = 60
+    fast: bool = False  # Opus 5.5 fast mode: up to ~2.5x faster output, at 2x the price
+    on_text: Callable[[str], None] = print
+    on_progress: Callable[[str], None] = print
+    on_action: Callable[[str, dict], None] = lambda name, args: None
+    client: anthropic.Anthropic = field(default_factory=anthropic.Anthropic)
+    messages: list[dict[str, Any]] = field(default_factory=list)
+
+    def ask(self, task: str) -> str:
+        """Run one user request to completion and return Squawl's last message.
+        Call again to continue the conversation."""
+        self.messages.append({"role": "user", "content": task})
+        self.last_text = ""
+        try:
+            self._loop()
+        except Stopped:
+            # Keep the history valid: answer any tool calls left open, then note the stop.
+            self._close_open_calls("Stopped by the user.")
+            self.last_text = "Okay, I stopped."
+            self.on_text(self.last_text)
+        return self.last_text
+
+    def _say(self, text: str) -> None:
+        self.last_text = text
+        self.on_text(text)
+
+    def _close_open_calls(self, note: str) -> None:
+        last = self.messages[-1]
+        if last["role"] != "assistant":
+            return
+        ids = [b.id for b in last["content"] if getattr(b, "type", None) == "tool_use"]
+        if ids:
+            self.messages.append({"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": i, "toolset_name": "computer",
+                 "content": [{"type": "text", "text": note}], "is_error": True} for i in ids]})
+
+    def _loop(self) -> None:
+        extra: dict[str, Any] = {"speed": "fast"} if self.fast else {}
+
+        for _ in range(self.max_steps):
+            with self.client.beta.messages.stream(
+                model=self.model,
+                max_tokens=64000,
+                system=system_prompt(),
+                tools=[{"type": "computer_toolset_20260801"}],
+                thinking={"type": "adaptive", "display": "updates"},
+                output_config={"effort": self.effort},
+                cache_control={"type": "ephemeral"},
+                betas=BETAS,
+                fallbacks="default",
+                messages=self.messages,
+                **extra,
+            ) as stream:
+                response = stream.get_final_message()
+
+            # Keep the history append-only: send every block back unchanged
+            # (thinking blocks are only valid in the conversation that made them).
+            self.messages.append({"role": "assistant", "content": response.content})
+
+            for block in response.content:
+                if block.type == "thinking" and block.thinking:
+                    self.on_progress(block.thinking)
+                elif block.type == "text" and block.text:
+                    self._say(block.text)
+
+            if response.stop_reason == "refusal":
+                self._say("Sorry, I can't help with that one.")
+                return
+            if response.stop_reason == "max_tokens":
+                self._say("I stopped: the response hit the token limit.")
+                return
+
+            tool_results = []
+            for block in response.content:
+                if block.type == "tool_use":
+                    tool_results.append(self._run_tool(block))
+            if not tool_results:
+                return  # end_turn: the task is finished or Squawl is asking a question
+
+            self.messages.append({"role": "user", "content": tool_results})
+
+        self._say(f"I stopped after {self.max_steps} steps.")
+
+    def _run_tool(self, block: Any) -> dict[str, Any]:
+        toolset = getattr(block, "toolset_name", None)
+        if toolset != "computer":
+            result: dict[str, Any] = {
+                "type": "tool_result",
+                "tool_use_id": block.id,
+                "content": [{"type": "text", "text": f"Unknown tool: {block.name}"}],
+                "is_error": True,
+            }
+            if toolset:
+                result["toolset_name"] = toolset
+            return result
+
+        self.on_action(block.name, dict(block.input))
+        outcome = self.computer.run(block.name, dict(block.input))
+        result = {
+            "type": "tool_result",
+            "tool_use_id": block.id,
+            "toolset_name": "computer",
+            "content": outcome.content,
+        }
+        if outcome.is_error:
+            result["is_error"] = True
+        return result

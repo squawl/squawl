@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up Squawl: keys and settings</title>
+<meta name="description" content="Add a Claude or OpenAI key to Squawl, check it works, and see every setting it reads.">
+<link rel="canonical" href="https://squawl.ai/setup.html">
+<meta property="og:title" content="Set up Squawl">
+<meta property="og:description" content="Add a key, check it works, and see every setting.">
+<meta property="og:image" content="https://squawl.ai/og.png">
+<meta property="og:url" content="https://squawl.ai/setup.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2E9BFF">
+<meta name="color-scheme" content="light dark">
+<script>try { const t = localStorage.getItem("squawl-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="stylesheet" href="site.css">
+<style>
+  nav ul a[aria-current="page"] { color: var(--text); }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 24px 24px; }
+  h1 { font-size: clamp(38px, 6vw, 58px); line-height: 1.05; letter-spacing: -0.035em; margin: 0 0 14px; font-weight: 800; }
+  .lead { font-size: 20px; color: var(--muted); margin: 0 0 8px; }
+  main section { padding: 44px 0 0; }
+  main h2 { display: flex; align-items: center; gap: 14px; font-size: 30px; margin-bottom: 16px; }
+  .n { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--tile); font-size: 16px; font-weight: 800; letter-spacing: 0; }
+  h3 { font-size: 19px; margin: 24px 0 8px; }
+  p, li { color: var(--muted); } p strong, li strong { color: var(--text); }
+  code { font-size: .92em; }
+  :not(pre) > code { background: var(--tile); color: var(--text); padding: 2px 7px; border-radius: 8px; }
+  pre { margin: 12px 0; }
+  ol, ul { padding-left: 22px; } li { margin: 4px 0; }
+  .tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px; background: var(--tile); margin: 8px 0 6px; }
+  .tabs button { font: inherit; font-size: 15px; font-weight: 700; color: var(--muted); background: none; border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(11, 12, 16, .08); }
+  .hint { font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 8px; }
+  th, td { text-align: left; padding: 12px 10px 12px 0; border-bottom: 2px solid var(--tile); vertical-align: top; }
+  th { color: var(--text); } td { color: var(--muted); } td:first-child { white-space: nowrap; }
+  @media (max-width: 600px) { td:first-child { white-space: normal; word-break: break-all; } }
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="Squawl home"><picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/logo/wordmark-on-dark.svg"><img src="../art/squawl/logo/wordmark.svg" alt="Squawl" width="95" height="30"></picture></a>
+    <ul>
+      <li class="hide-sm"><a href="./#how">How it works</a></li>
+      <li class="hide-sm"><a href="./#yours">Make it yours</a></li>
+      <li class="hide-sm"><a href="setup.html" aria-current="page">Setup</a></li>
+      <li><button class="theme" id="theme" type="button" aria-label="Dark mode" aria-pressed="false">
+        <svg viewBox="20 28 200 190" aria-hidden="true"><path d="M120 34 C180 34 214 76 214 130 C214 184 178 212 120 212 C62 212 26 184 26 130 C26 76 60 34 120 34Z" fill="#2E9BFF"/>
+          <g class="awake"><ellipse cx="120" cy="118" rx="32.5" ry="45.5" fill="#0B0C10"/><circle cx="109.6" cy="99.8" r="13.7" fill="#E3E7EE"/></g>
+          <path class="sleepy" d="M86 126 Q120 146 154 126" fill="none" stroke="#0B0C10" stroke-width="16" stroke-linecap="round"/></svg>
+      </button></li>
+      <li><a class="btn primary" href="https://github.com/squawl/squawl">GitHub<span class="stars" id="stars" hidden></span></a></li>
+    </ul>
+  </div>
+</nav>
+
+<main>
+  <h1>Set up Squawl</h1>
+  <p class="lead">Squawl thinks with Claude or OpenAI. You need one key.</p>
+
+  <section>
+    <h2><span class="n">1</span>Get a key</h2>
+    <div class="tabs" role="tablist" data-group="key">
+      <button role="tab" aria-selected="true" data-tab="key-claude">Claude</button>
+      <button role="tab" aria-selected="false" data-tab="key-openai">OpenAI</button>
+    </div>
+    <div id="key-claude" role="tabpanel">
+      <h3>Sign in, no key to copy</h3>
+      <p>Install Anthropic's <code>ant</code> tool and sign in in your browser. Squawl picks it up, so you can skip step 2.</p>
+      <pre><code>ant auth login</code></pre>
+      <h3>Or create a key</h3>
+      <ol>
+        <li>Sign in at <a href="https://platform.claude.com/">platform.claude.com</a>.</li>
+        <li>Open <strong>API keys</strong> and create one.</li>
+        <li>Copy it. It starts with <code>sk-ant-</code> and is shown once.</li>
+      </ol>
+    </div>
+    <div id="key-openai" role="tabpanel" hidden>
+      <ol>
+        <li>Sign in at <a href="https://platform.openai.com/api-keys">platform.openai.com/api-keys</a>.</li>
+        <li>Create a secret key.</li>
+        <li>Copy it. It starts with <code>sk-</code> and is shown once.</li>
+      </ol>
+      <p class="hint">Your account needs a model with the computer tool.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>Save it</h2>
+    <p>Squawl reads <code>SQUAWL_</code> variables, so other tools on your machine won't use the key by accident.</p>
+    <div class="tabs" role="tablist" data-group="save">
+      <button role="tab" aria-selected="true" data-tab="save-file">Settings file</button>
+      <button role="tab" aria-selected="false" data-tab="save-bash">bash</button>
+      <button role="tab" aria-selected="false" data-tab="save-zsh">zsh</button>
+      <button role="tab" aria-selected="false" data-tab="save-fish">fish</button>
+    </div>
+    <div id="save-file" role="tabpanel">
+      <p>Works however Squawl starts, from a terminal, a shortcut or a service. Open the file in an editor and add one line.</p>
+      <pre><code>mkdir -p ~/.config/squawl
+nano ~/.config/squawl/env
+chmod 600 ~/.config/squawl/env</code></pre>
+      <pre><code>SQUAWL_ANTHROPIC_API_KEY=sk-ant-...</code></pre>
+      <p class="hint">Using OpenAI? Write <code>SQUAWL_OPENAI_API_KEY=sk-...</code> instead.</p>
+    </div>
+    <div id="save-bash" role="tabpanel" hidden>
+      <p>Add this line to <code>~/.bashrc</code>, then open a new terminal.</p>
+      <pre><code>export SQUAWL_ANTHROPIC_API_KEY=sk-ant-...</code></pre>
+    </div>
+    <div id="save-zsh" role="tabpanel" hidden>
+      <p>Add this line to <code>~/.zshrc</code>, then open a new terminal.</p>
+      <pre><code>export SQUAWL_ANTHROPIC_API_KEY=sk-ant-...</code></pre>
+    </div>
+    <div id="save-fish" role="tabpanel" hidden>
+      <p>fish keeps universal variables across sessions.</p>
+      <pre><code>set -Ux SQUAWL_ANTHROPIC_API_KEY sk-ant-...</code></pre>
+    </div>
+    <p class="hint">Paste keys in an editor, not on the command line, so they stay out of your shell history.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>Check it</h2>
+    <pre><code>squawl "what's on my screen?"</code></pre>
+    <p>The first line Squawl prints names the provider and model, like <code>anthropic: claude-opus-5-5</code>. If you see <code>No API key found</code>, open a new terminal and try again.</p>
+  </section>
+
+  <section>
+    <h2>Settings</h2>
+    <p>Set these in your shell or in <code>~/.config/squawl/env</code>. All are optional except one key.</p>
+    <table>
+      <tr><th>Variable</th><th>What it does</th></tr>
+      <tr><td><code>SQUAWL_ANTHROPIC_API_KEY</code></td><td>Claude key. Not needed after <code>ant auth login</code>.</td></tr>
+      <tr><td><code>SQUAWL_OPENAI_API_KEY</code></td><td>OpenAI key.</td></tr>
+      <tr><td><code>SQUAWL_PROVIDER</code></td><td><code>anthropic</code> or <code>openai</code>. Anthropic wins if both keys are set.</td></tr>
+      <tr><td><code>SQUAWL_MODEL</code></td><td>Model to use instead of the default.</td></tr>
+      <tr><td><code>SQUAWL_NAME</code></td><td>Its name, like <code>Pixel</code>. "Hey Squawl" still works.</td></tr>
+      <tr><td><code>SQUAWL_COLOR</code></td><td>Its color, like <code>#FF7EB6</code>.</td></tr>
+      <tr><td><code>SQUAWL_VOICE</code></td><td>A Piper voice name or a path to an <code>.onnx</code> file. Default <code>en_US-ryan-medium</code>.</td></tr>
+      <tr><td><code>SQUAWL_VOICE_PACE</code></td><td>Speaking pace. Higher is slower. Default <code>1.12</code>.</td></tr>
+      <tr><td><code>SQUAWL_WHISPER_MODEL</code></td><td>Speech model. Default <code>base.en</code>. <code>small.en</code> is more accurate.</td></tr>
+      <tr><td><code>SQUAWL_MIC</code></td><td>Microphone, by number or part of its name.</td></tr>
+      <tr><td><code>SQUAWL_STOP_KEY</code></td><td>Stop key. Default Ctrl+Alt+X.</td></tr>
+      <tr><td><code>SQUAWL_TALK_KEY</code></td><td>Talk without the name. Default Ctrl+Alt+Space.</td></tr>
+    </table>
+    <p class="hint">If the <code>SQUAWL_</code> keys aren't set, Squawl falls back to <code>ANTHROPIC_API_KEY</code> and <code>OPENAI_API_KEY</code>.</p>
+  </section>
+
+  <section>
+    <h2>Keep your key safe</h2>
+    <ul>
+      <li>Never commit a key or paste it into an issue.</li>
+      <li>If one leaks, delete it in your provider's dashboard and make a new one.</li>
+      <li>Set a monthly spend limit. Every step sends a screenshot, and long tasks add up.</li>
+    </ul>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/logo/lockup-on-dark.svg"><img src="../art/squawl/logo/lockup.svg" alt="Squawl"></picture>
+    <div>
+      MIT licensed
+      <a href="https://github.com/squawl/squawl">GitHub</a>
+      <a href="setup.html">Setup</a>
+      <a href="https://github.com/squawl/squawl/tree/main/art">Art &amp; logos</a>
+    </div>
+  </div>
+</footer>
+<script>
+document.querySelectorAll(".tabs").forEach((tabs) => {
+  const buttons = tabs.querySelectorAll("button");
+  buttons.forEach((btn) => btn.addEventListener("click", () => buttons.forEach((b) => {
+    b.setAttribute("aria-selected", b === btn);
+    document.getElementById(b.dataset.tab).hidden = b !== btn;
+  })));
+});
+</script>
+<script src="site.js"></script>
+</body>
+</html>

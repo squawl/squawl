@@ -1,0 +1,106 @@
+import math
+
+from PIL import Image
+
+from squawl.backends.base import Backend
+from squawl.computer import MAX_LONG_EDGE, MAX_VISUAL_TOKENS, Computer, fit_size
+
+
+class FakeBackend(Backend):
+    name = "fake"
+
+    def __init__(self, w=2560, h=1440):
+        self.w, self.h, self.calls, self.pos = w, h, [], (0, 0)
+
+    def screen_size(self):
+        return self.w, self.h
+
+    def screenshot(self):
+        return Image.new("RGB", (self.w, self.h), "white")
+
+    def move(self, x, y):
+        self.pos = (x, y)
+        self.calls.append(("move", x, y))
+
+    def click(self, button, count=1, modifiers=None):
+        self.calls.append(("click", button, count, modifiers))
+
+    def mouse_down(self, button="left"):
+        self.calls.append(("down", button))
+
+    def mouse_up(self, button="left"):
+        self.calls.append(("up", button))
+
+    def cursor_position(self):
+        return self.pos
+
+    def scroll(self, direction, amount, modifiers=None):
+        self.calls.append(("scroll", direction, amount))
+
+    def type_text(self, text):
+        self.calls.append(("type", text))
+
+    def key(self, combo, repeat=1):
+        self.calls.append(("key", combo, repeat))
+
+    def key_down(self, combo):
+        self.calls.append(("key_down", combo))
+
+    def key_up(self, combo):
+        self.calls.append(("key_up", combo))
+
+
+def test_fit_size_respects_limits():
+    for w, h in [(3840, 2160), (2560, 1440), (1920, 1080), (1280, 800), (5120, 1440)]:
+        fw, fh = fit_size(w, h)
+        assert max(fw, fh) <= MAX_LONG_EDGE
+        assert math.ceil(fw / 28) * math.ceil(fh / 28) <= MAX_VISUAL_TOKENS
+        assert abs(fw / fh - w / h) < 0.02
+
+
+def test_small_screens_are_not_upscaled():
+    assert fit_size(1280, 800) == (1280, 800)
+
+
+def test_click_maps_coordinates_back_to_screen():
+    b = FakeBackend(2560, 1440)
+    c = Computer(b)
+    c.run("left_click", {"coordinate": [c.view_w // 2, c.view_h // 2], "text": "ctrl+shift"})
+    move, click = b.calls
+    assert abs(move[1] - 1280) <= 2 and abs(move[2] - 720) <= 2
+    assert click == ("click", "left", 1, ["ctrl", "shift"])
+
+
+def test_screenshot_is_scaled_png():
+    c = Computer(FakeBackend())
+    result = c.run("screenshot", {})
+    assert result.content[0]["source"]["media_type"] == "image/png"
+
+
+def test_cursor_position_is_in_view_space():
+    b = FakeBackend(2560, 1440)
+    c = Computer(b)
+    b.pos = (2560, 1440)
+    text = c.run("cursor_position", {}).content[0]["text"]
+    assert text == f"X={c.view_w}, Y={c.view_h}"
+
+
+def test_declined_action_is_reported_and_not_run():
+    b = FakeBackend()
+    c = Computer(b, confirm=lambda name, args: False)
+    result = c.run("type", {"text": "hello"})
+    assert result.is_error and b.calls == []
+
+
+def test_screenshots_skip_confirmation():
+    c = Computer(FakeBackend(), confirm=lambda name, args: False)
+    assert not c.run("screenshot", {}).is_error
+
+
+def test_backend_errors_become_tool_errors():
+    class Broken(FakeBackend):
+        def type_text(self, text):
+            raise RuntimeError("no keyboard")
+
+    result = Computer(Broken()).run("type", {"text": "x"})
+    assert result.is_error and "no keyboard" in result.content[0]["text"]

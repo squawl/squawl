@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Squawl: the open-source AI agent that uses your devices</title>
+<meta name="description" content="Say “Hey Squawl” or type a task. Squawl sees your screen, then clicks and types to get it done. Open source, voice controlled, works with Claude or OpenAI.">
+<link rel="canonical" href="https://squawl.ai/">
+<meta name="robots" content="index, follow">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Squawl">
+<meta property="og:url" content="https://squawl.ai/">
+<meta property="og:title" content="Squawl: the open-source AI agent that uses your devices">
+<meta property="og:description" content="Say “Hey Squawl” or type a task. It sees your screen and does the clicking.">
+<meta property="og:image" content="https://squawl.ai/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Squawl, a blue blob with one big eye, next to the line “Say Hey Squawl. It does the rest.”">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Squawl: the open-source AI agent that uses your devices">
+<meta name="twitter:description" content="Say “Hey Squawl” or type a task. It sees your screen and does the clicking.">
+<meta name="twitter:image" content="https://squawl.ai/og.png">
+<meta name="twitter:image:alt" content="Squawl, a blue blob with one big eye, next to the line “Say Hey Squawl. It does the rest.”">
+<meta name="theme-color" content="#2E9BFF">
+<meta name="color-scheme" content="light dark">
+<script>try { const t = localStorage.getItem("squawl-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Squawl",
+  "url": "https://squawl.ai/",
+  "description": "Open-source AI agent that sees your screen and uses your devices for you, by voice or text. Computers first, then phones and smart homes.",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Linux",
+  "image": "https://squawl.ai/og.png",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+  "sameAs": ["https://github.com/squawl/squawl"]
+}
+</script>
+<link rel="stylesheet" href="site.css">
+<style>
+  /* Hero */
+  .hero { padding: 56px 0 40px; overflow-x: clip; }
+  .hero .wrap { display: grid; grid-template-columns: 1.35fr .65fr; gap: 40px; align-items: center; }
+  .hero-copy { position: relative; isolation: isolate; }
+  .hero-copy::before { content: ""; position: absolute; inset: -90px -120px; z-index: -1; pointer-events: none;
+    background: radial-gradient(closest-side, var(--tile) 0%, color-mix(in srgb, var(--tile) 45%, transparent) 55%, transparent 100%); }
+  h1 { font-size: clamp(40px, 6vw, 70px); line-height: 1.02; letter-spacing: -0.035em; margin: 0 0 18px; font-weight: 800; }
+  h1 .name { color: var(--body); transition: color .3s; }
+  h1 .nowrap { white-space: nowrap; }
+  .lead { font-size: 20px; color: var(--muted); max-width: 33ch; margin: 0 0 28px; }
+  .ctas { display: flex; gap: 12px; flex-wrap: wrap; }
+  .stage { position: relative; aspect-ratio: 1; max-width: 460px; justify-self: center; width: 100%; }
+  .stage svg { width: 100%; height: 100%; overflow: visible; }
+  #mascot { cursor: pointer; transform-origin: 50% 100%; animation: bob 2.6s ease-in-out infinite; }
+  #mascot.hop { animation: hop .6s cubic-bezier(.3, .7, .4, 1); }
+  #mascot .body { fill: var(--body); transition: fill .3s; }
+  .shadow { fill: var(--black); opacity: .08; transform-origin: 120px 228px; animation: shadow 2.6s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-10px) scale(1.015, .985); } }
+  @keyframes shadow { 50% { transform: scale(.88); opacity: .05; } }
+  @keyframes hop { 0% { transform: scale(1.08, .9); } 35% { transform: translateY(-46px) scale(.94, 1.08); } 70% { transform: scale(1.06, .94); } 100% { transform: none; } }
+  .bubble { position: absolute; top: 2%; right: 2%; background: var(--card); padding: 10px 16px; border-radius: var(--radius) var(--radius) var(--radius) var(--radius-sm); font-weight: 700; box-shadow: 0 8px 24px rgba(11, 12, 16, .08); opacity: 0; transform: translateY(8px) scale(.96); transition: .25s ease; pointer-events: none; }
+  .bubble.show { opacity: 1; transform: none; }
+  @media (max-width: 860px) {
+    .hero .wrap { grid-template-columns: 1fr; text-align: center; }
+    .lead { margin-left: auto; margin-right: auto; }
+    .ctas { justify-content: center; }
+    .stage { max-width: 300px; grid-row: 1; }
+  }
+
+  /* Steps */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  /* How it works: no cards. Each pose sits on a soft blob, and a dotted path joins the steps. */
+  .steps { position: relative; }
+  .steps::before { content: ""; position: absolute; top: 85px; left: 17%; right: 17%; border-top: 3px dotted var(--line); z-index: 0; }
+  @media (max-width: 760px) { .steps::before { display: none; } }
+  .step { position: relative; z-index: 1; padding: 0 14px; text-align: center; }
+  .step .art { width: 190px; height: 170px; margin: 0 auto 14px; display: grid; place-items: center; background: var(--tile);
+               transition: border-radius .8s cubic-bezier(.3, .7, .3, 1), transform .8s cubic-bezier(.3, .7, .3, 1); }
+  .step:nth-child(1) .art { border-radius: 58% 42% 55% 45% / 50% 58% 42% 50%; }
+  .step:nth-child(2) .art { border-radius: 44% 56% 46% 54% / 56% 44% 56% 44%; }
+  .step:nth-child(3) .art { border-radius: 52% 48% 40% 60% / 44% 56% 48% 52%; }
+  .step:hover .art { border-radius: 46% 54% 58% 42% / 58% 46% 54% 42%; transform: translateY(-4px) rotate(-2deg); }
+  .step img { width: 140px; height: 130px; object-fit: contain; display: block; }
+  .step .n { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--tile); font-weight: 800; font-size: 14px; }
+  .step h3 { margin: 10px 0 6px; font-size: 21px; }
+  .step p { margin: 0; color: var(--muted); }
+  @media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
+
+  /* Features */
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px 36px; }
+  .feature { padding: 4px 6px; }
+  .feature .ico { width: 44px; height: 44px; border-radius: var(--radius-sm); background: var(--tile); color: var(--text); display: grid; place-items: center; margin-bottom: 14px; }
+  .feature .ico svg { width: 24px; height: 24px; }
+  .feature h3 { margin: 0 0 6px; font-size: 19px; }
+  .feature p { margin: 0; color: var(--muted); font-size: 16px; }
+  @media (max-width: 900px) { .features { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 600px) { .features { grid-template-columns: 1fr; } }
+
+  /* Make it yours */
+  .yours { background: var(--card); border-radius: var(--radius); padding: 48px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+  .yours > div, .install, .hero .wrap > div { min-width: 0; }
+  .yours .preview { display: grid; place-items: center; }
+  .yours .preview svg { width: min(260px, 100%); overflow: visible; }
+  .yours .preview .body { fill: var(--body); transition: fill .3s; }
+  .yours .hey { font-size: 26px; font-weight: 800; margin-top: 6px; }
+  .yours .hey span { color: var(--body); transition: color .3s; }
+  .swatches { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 22px; }
+  .swatches button { width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer; box-shadow: inset 0 0 0 2px rgba(11, 12, 16, .08); transition: transform .15s; }
+  .swatches button:hover { transform: scale(1.1); }
+  .swatches button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--text); }
+  label { font-weight: 700; display: block; margin-bottom: 6px; }
+  .field { width: 100%; max-width: 320px; font: inherit; font-size: 18px; padding: 12px 16px; border-radius: var(--radius-sm); border: 2px solid var(--line); background: var(--bg); outline: none; }
+  .field:focus { border-color: var(--text); }
+  .field { color: var(--text); }
+  .yours pre { margin: 22px 0 0; }
+  @media (max-width: 860px) { .yours { grid-template-columns: 1fr; padding: 28px; } .yours .preview { grid-row: 1; } }
+
+  .install { max-width: 760px; margin: 0 auto; }
+  .install p { color: var(--muted); text-align: center; margin: 18px 0 0; }
+
+  /* Safety */
+  .safe { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; }
+  .safe div { padding: 18px 4px 0; border-top: 3px solid var(--tile); }
+  .safe b { display: block; margin-bottom: 4px; font-size: 17px; }
+  .safe span { color: var(--muted); font-size: 15px; }
+  @media (max-width: 900px) { .safe { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 520px) { .safe { grid-template-columns: 1fr; } }
+
+  /* Roadmap */
+  .road { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+  .road div { padding: 10px 16px; width: 220px; text-align: center; }
+  .road img { width: 96px; height: 90px; object-fit: contain; }
+  .road b { display: block; font-size: 18px; }
+  .road .tag { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: var(--tile); }
+  .road .tag.now { background: var(--blue); color: #fff; }
+
+  @media (prefers-reduced-motion: reduce) { #mascot, .shadow { animation: none !important; } }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#" aria-label="Squawl home"><picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/logo/wordmark-on-dark.svg"><img src="../art/squawl/logo/wordmark.svg" alt="Squawl" width="95" height="30"></picture></a>
+    <ul>
+      <li class="hide-sm"><a href="#how">How it works</a></li>
+      <li class="hide-sm"><a href="#yours">Make it yours</a></li>
+      <li class="hide-sm"><a href="setup.html">Setup</a></li>
+      <li><button class="theme" id="theme" type="button" aria-label="Dark mode" aria-pressed="false">
+        <svg viewBox="20 28 200 190" aria-hidden="true"><path d="M120 34 C180 34 214 76 214 130 C214 184 178 212 120 212 C62 212 26 184 26 130 C26 76 60 34 120 34Z" fill="#2E9BFF"/>
+          <g class="awake"><ellipse cx="120" cy="118" rx="32.5" ry="45.5" fill="#0B0C10"/><circle cx="109.6" cy="99.8" r="13.7" fill="#E3E7EE"/></g>
+          <path class="sleepy" d="M86 126 Q120 146 154 126" fill="none" stroke="#0B0C10" stroke-width="16" stroke-linecap="round"/></svg>
+      </button></li>
+      <li><a class="btn primary" href="https://github.com/squawl/squawl">GitHub<span class="stars" id="stars" hidden></span></a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-copy">
+      <h1>Say <span class="nowrap">“Hey <span class="name">Squawl</span>.”</span><br>It does the rest.</h1>
+      <p class="lead">An open-source AI agent with one big eye. Say what you need or type it. Squawl sees your screen and does the clicking.</p>
+      <div class="ctas">
+        <a class="btn primary" href="#install">Get started</a>
+        <a class="btn ghost" href="#how">How it works</a>
+      </div>
+    </div>
+    <div class="stage" aria-hidden="true">
+      <div class="bubble" id="bubble">Hi!</div>
+      <svg viewBox="0 0 240 240">
+        <ellipse class="shadow" cx="120" cy="228" rx="70" ry="9"/>
+        <g id="mascot">
+          <path class="body" d="M120 34 C180 34 214 76 214 130 C214 184 178 212 120 212 C62 212 26 184 26 130 C26 76 60 34 120 34Z"/>
+          <g class="eye-open">
+            <g class="pupil">
+              <ellipse cx="120" cy="118" rx="32.5" ry="45.5" fill="#0B0C10"/>
+              <circle cx="109.6" cy="99.8" r="13.7" fill="#E3E7EE"/>
+              <circle cx="133" cy="135.3" r="5.5" fill="#E3E7EE"/>
+            </g>
+          </g>
+          <path class="eye-blink" d="M86.2 118 Q120 146.6 153.8 118" fill="none" stroke="#0B0C10" stroke-width="14.3" stroke-linecap="round" style="display:none"/>
+          <path class="eye-happy" d="M86.2 131 Q120 81.6 153.8 131" fill="none" stroke="#0B0C10" stroke-width="14.3" stroke-linecap="round" style="display:none"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+</header>
+
+<section id="how">
+  <div class="wrap center">
+    <h2>How it works</h2>
+    <p class="sub">Three steps. You can watch each one.</p>
+    <div class="steps">
+      <div class="step"><div class="art"><picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/on-dark/listening.svg"><img src="../art/squawl/listening.svg" alt=""></picture></div><span class="n">1</span><h3>You ask</h3><p>“Hey Squawl, find my flight confirmation and add it to my calendar.” Or just type it.</p></div>
+      <div class="step"><div class="art"><picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/on-dark/computer.svg"><img src="../art/squawl/computer.svg" alt=""></picture></div><span class="n">2</span><h3>It does it</h3><p>It opens apps, clicks, types and scrolls. It hops to wherever it's working, so you can follow.</p></div>
+      <div class="step"><div class="art"><picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/on-dark/done.svg"><img src="../art/squawl/done.svg" alt=""></picture></div><span class="n">3</span><h3>It tells you</h3><p>A short summary, then it's ready for the next thing.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>A helper that feels like a friend</h2>
+    <p class="sub">Like a friend at the next desk.</p>
+    <div class="features">
+      <div class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+        <h3>Talk, and it talks back</h3><p>It answers in a calm voice. Reply without saying its name again.</p>
+      </div>
+      <div class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12c2.5-4 5-6 8-6s5.5 2 8 6c-2.5 4-5 6-8 6s-5.5-2-8-6z"/><circle cx="12" cy="12" r="2.5"/></svg></div>
+        <h3>Knows when you're not talking to it</h3><p>Talk to the people around you. Squawl stays quiet unless you mean it.</p>
+      </div>
+      <div class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+        <h3>Works in any app</h3><p>Browsers, email, settings, spreadsheets, even Paint. If you can click it, Squawl can use it.</p>
+      </div>
+      <div class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l14 9-6 1.5L10 20z"/></svg></div>
+        <h3>Point at things</h3><p>Ask “what's this?” and Squawl knows where your pointer is.</p>
+      </div>
+      <div class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M8 21h8"/></svg></div>
+        <h3>Always in view</h3><p>A small Squawl floats on your screen and shows what it's doing.</p>
+      </div>
+      <div class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></div>
+        <h3>Open source</h3><p>MIT licensed. Read it, change it, add devices.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="yours">
+  <div class="wrap">
+    <div class="yours">
+      <div>
+        <h2>Make it yours</h2>
+        <p class="sub" style="margin-bottom:24px">Pick a color, give it a name. Squawl answers to whatever you call it.</p>
+        <label>Color</label>
+        <div class="swatches" id="swatches"></div>
+        <label for="nameInput">Name</label>
+        <input class="field" id="nameInput" placeholder="Squawl" maxlength="20" autocomplete="off" spellcheck="false">
+        <pre id="yoursCode"><button class="copy" data-copy="yoursCode">Copy</button><code></code></pre>
+      </div>
+      <div class="preview">
+        <svg viewBox="20 28 200 190" aria-hidden="true">
+          <path class="body" d="M120 34 C180 34 214 76 214 130 C214 184 178 212 120 212 C62 212 26 184 26 130 C26 76 60 34 120 34Z"/>
+          <path d="M86.2 131 Q120 81.6 153.8 131" fill="none" stroke="#0B0C10" stroke-width="14.3" stroke-linecap="round"/>
+        </svg>
+        <div class="hey">“Hey <span id="heyName">Squawl</span>!”</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="center"><h2>Get started</h2><p class="sub">Linux on X11 for now. Needs Python 3.10+ and a Claude or OpenAI key.</p></div>
+    <div class="install">
+      <pre id="installCode"><button class="copy" data-copy="installCode">Copy</button><code><span class="c"># get Squawl</span>
+sudo apt install xdotool pipx
+pipx install "squawl[all]"
+
+<span class="c"># add your key (or SQUAWL_OPENAI_API_KEY)</span>
+export SQUAWL_ANTHROPIC_API_KEY=sk-ant-...
+
+<span class="c"># say hi</span>
+squawl --voice</code></pre>
+      <p>Every setting is in the <a href="setup.html">setup guide</a>. Mic trouble? Run <code>squawl --mic-test</code>.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap center">
+    <h2>Careful by design</h2>
+    <p class="sub">Anything that can click for you has to earn your trust.</p>
+    <div class="safe" style="text-align:left">
+      <div><b>You approve actions</b><span>It asks before every click and keystroke. Say “yes to all” or use <code>--auto</code> to skip.</span></div>
+      <div><b>Instant stop</b><span>Ctrl+Alt+X or “Squawl, stop” halts it mid-task, from any app.</span></div>
+      <div><b>Private listening</b><span>Speech is transcribed on your machine. Only requests for Squawl leave it.</span></div>
+      <div><b>Your keys, your choice</b><span>Use your own Claude or OpenAI key.</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap center">
+    <h2>Computers first. Then everything.</h2>
+    <p class="sub">Each device is one plugin.</p>
+    <div class="road">
+      <div><picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/on-dark/computer.svg"><img src="../art/squawl/computer.svg" alt=""></picture><b>Your computer</b><span class="tag now">Now</span></div>
+      <div><picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/on-dark/phone.svg"><img src="../art/squawl/phone.svg" alt=""></picture><b>Your phone</b><span class="tag">Next</span></div>
+      <div><picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/on-dark/smart-home.svg"><img src="../art/squawl/smart-home.svg" alt=""></picture><b>Your home</b><span class="tag">Later</span></div>
+    </div>
+    <p style="margin-top:36px"><a class="btn primary" href="https://github.com/squawl/squawl">Star Squawl on GitHub</a></p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <picture><source media="(prefers-color-scheme: dark)" srcset="../art/squawl/logo/lockup-on-dark.svg"><img src="../art/squawl/logo/lockup.svg" alt="Squawl"></picture>
+    <div>
+      MIT licensed
+      <a href="https://github.com/squawl/squawl">GitHub</a>
+      <a href="setup.html">Setup</a>
+      <a href="https://github.com/squawl/squawl/tree/main/art">Art &amp; logos</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+// The hero Squawl: its eye follows your pointer, it blinks, and it hops when you click it.
+const mascot = document.getElementById("mascot");
+const pupil = mascot.querySelector(".pupil");
+const open = mascot.querySelector(".eye-open"), blinkEye = mascot.querySelector(".eye-blink"), happyEye = mascot.querySelector(".eye-happy");
+const bubble = document.getElementById("bubble");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let look = { x: 0, y: 0 }, want = { x: 0, y: 0 }, mood = "open";
+
+function show(eye) { mood = eye; open.style.display = eye === "open" ? "" : "none"; blinkEye.style.display = eye === "blink" ? "" : "none"; happyEye.style.display = eye === "happy" ? "" : "none"; }
+
+addEventListener("pointermove", (e) => {
+  const r = mascot.getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height * .45), d = Math.hypot(dx, dy) || 1;
+  const reach = Math.min(1, d / 300);
+  want = { x: dx / d * 14 * reach, y: dy / d * 11 * reach };
+});
+(function frame() {
+  look.x += (want.x - look.x) * .18; look.y += (want.y - look.y) * .18;
+  pupil.setAttribute("transform", `translate(${look.x.toFixed(2)} ${look.y.toFixed(2)})`);
+  requestAnimationFrame(frame);
+})();
+(function blinkLoop() {
+  setTimeout(() => {
+    if (mood === "open") { show("blink"); setTimeout(() => mood === "blink" && show("open"), 130); }
+    blinkLoop();
+  }, 2400 + Math.random() * 3200);
+})();
+
+function say(text, ms = 1600) { bubble.textContent = text; bubble.classList.add("show"); clearTimeout(say.t); say.t = setTimeout(() => bubble.classList.remove("show"), ms); }
+const lines = ["Hi!", "Need a hand?", "I can do that!", "Boop!", "Ready when you are."];
+let li = 0;
+mascot.addEventListener("click", () => {
+  if (reduce) { say(lines[li++ % lines.length]); return; }
+  mascot.classList.remove("hop"); void mascot.getBBox(); mascot.classList.add("hop");
+  show("happy"); say(lines[li++ % lines.length]);
+  setTimeout(() => { mascot.classList.remove("hop"); show("open"); }, 900);
+});
+setTimeout(() => say("Hi! 👋", 2200), 900);
+document.querySelectorAll(".ctas .btn, nav .btn").forEach((b) => {
+  b.addEventListener("pointerenter", () => show("happy"));
+  b.addEventListener("pointerleave", () => show("open"));
+});
+
+// Make it yours: color and name.
+const colors = [["Squawl blue", "#2E9BFF"], ["Sakura", "#FF7EB6"], ["Mint", "#3DD6A3"], ["Lavender", "#A78BFA"], ["Sunny", "#FFC23D"], ["Coral", "#FF7A59"]];
+const swatches = document.getElementById("swatches"), nameInput = document.getElementById("nameInput");
+const yoursCode = document.querySelector("#yoursCode code");
+let color = colors[0][1];
+function update() {
+  const name = nameInput.value.trim().replace(/\s+/g, " ") || "Squawl";
+  document.documentElement.style.setProperty("--body", color);
+  document.getElementById("heyName").textContent = name;
+  document.querySelector("h1 .name").textContent = name;
+  const q = /[^\w-]/.test(name) ? `"${name}"` : name;
+  yoursCode.innerHTML = `<span class="c"># in ~/.config/squawl/env, or export them</span>\nSQUAWL_COLOR=${color}\nSQUAWL_NAME=${q}`;
+  swatches.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.color === color));
+}
+for (const [label, hex] of colors) {
+  const b = document.createElement("button");
+  b.style.background = hex; b.dataset.color = hex; b.title = label; b.setAttribute("aria-label", label);
+  b.onclick = () => { color = hex; update(); };
+  swatches.append(b);
+}
+nameInput.addEventListener("input", update);
+update();
+
+</script>
+<script src="site.js"></script>
+</body>
+</html>

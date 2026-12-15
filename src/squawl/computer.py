@@ -1,0 +1,180 @@
+"""Runs the model's computer_toolset_20260801 calls against a Backend.
+
+The model sees screenshots scaled down to fit the API's image limits and
+answers in that scaled pixel space; this module maps its coordinates back to
+real screen pixels.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import math
+import threading
+import time
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from PIL import Image
+
+from .backends.base import Backend
+from .presence import Presence
+
+# Image limits for models that take the computer toolset: at most 2,576 px on
+# the long edge and 4,784 visual tokens (ceil(w/28) * ceil(h/28)). We stay
+# well under them: smaller screenshots are cheaper and faster.
+MAX_LONG_EDGE = 1568
+MAX_VISUAL_TOKENS = 4784
+
+# Calls that only look at the screen; they never need confirmation.
+READ_ONLY = {"screenshot", "zoom", "cursor_position", "wait"}
+# Calls that change nothing; no need to ask either.
+HARMLESS = READ_ONLY | {"mouse_move"}
+
+
+def fit_size(width: int, height: int, max_long_edge: int = MAX_LONG_EDGE) -> tuple[int, int]:
+    """Largest size with the same aspect ratio that fits the image limits."""
+    scale = min(1.0, max_long_edge / max(width, height))
+    w, h = max(1, int(width * scale)), max(1, int(height * scale))
+    while math.ceil(w / 28) * math.ceil(h / 28) > MAX_VISUAL_TOKENS:
+        w, h = int(w * 0.95), int(h * 0.95)
+    return w, h
+
+
+def _png_block(img: Image.Image) -> dict[str, Any]:
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return {
+        "type": "image",
+        "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(buf.getvalue()).decode()},
+    }
+
+
+def _mods(text: str | None) -> list[str]:
+    return [m for m in (text or "").split("+") if m]
+
+
+class Stopped(Exception):
+    """Raised when the user stops Squawl (stop hotkey, "Squawl, stop", Ctrl+C)."""
+
+
+@dataclass
+class ActionResult:
+    content: list[dict[str, Any]]
+    is_error: bool = False
+
+
+class Computer:
+    def __init__(self, backend: Backend, confirm: Callable[[str, dict], bool] | None = None,
+                 presence: Presence | None = None) -> None:
+        self.backend = backend
+        self.confirm = confirm
+        self.presence = presence or Presence()
+        self.stop_event = threading.Event()  # set it to stop Squawl before its next action
+        sw, sh = backend.screen_size()
+        self.view_w, self.view_h = fit_size(sw, sh)
+        self.sx, self.sy = sw / self.view_w, sh / self.view_h
+
+    def _to_screen(self, coord: list[int | float]) -> tuple[int, int]:
+        x, y = coord
+        return round(x * self.sx), round(y * self.sy)
+
+    def _to_view(self, x: int, y: int) -> tuple[int, int]:
+        return round(x / self.sx), round(y / self.sy)
+
+    def _grab(self) -> Image.Image:
+        with self.presence.hidden():  # keep Squawl's overlay out of what the model sees
+            return self.backend.screenshot()
+
+    def _screenshot(self) -> Image.Image:
+        return self._grab().resize((self.view_w, self.view_h), Image.LANCZOS)
+
+    def _target(self, a: dict[str, Any]) -> tuple[int, int] | None:
+        coord = a.get("coordinate") or a.get("start_coordinate")
+        return self._to_screen(coord) if coord else None
+
+    def run(self, name: str, args: dict[str, Any]) -> ActionResult:
+        if self.stop_event.is_set():
+            raise Stopped()
+        if name not in READ_ONLY:
+            self.presence.action(name, self._target(args))
+        if self.confirm and name not in HARMLESS and not self.confirm(name, args):
+            return ActionResult([{"type": "text", "text": "The user declined this action."}], is_error=True)
+        try:
+            return self._run(name, args)
+        except Exception as exc:  # report failures to the model instead of crashing the loop
+            return ActionResult([{"type": "text", "text": f"{type(exc).__name__}: {exc}"}], is_error=True)
+
+    def _run(self, name: str, a: dict[str, Any]) -> ActionResult:
+        b = self.backend
+        ok = ActionResult([{"type": "text", "text": "OK"}])
+
+        if name == "screenshot":
+            return ActionResult([_png_block(self._screenshot())])
+
+        if name == "zoom":
+            x0, y0 = self._to_screen(a["region"][:2])
+            x1, y1 = self._to_screen(a["region"][2:])
+            crop = self._grab().crop((x0, y0, x1, y1))
+            return ActionResult([_png_block(crop.resize(fit_size(*crop.size)))])
+
+        if name in ("left_click", "right_click", "middle_click", "double_click", "triple_click"):
+            if "coordinate" in a:
+                b.move(*self._to_screen(a["coordinate"]))
+            button = {"right_click": "right", "middle_click": "middle"}.get(name, "left")
+            count = {"double_click": 2, "triple_click": 3}.get(name, 1)
+            b.click(button, count, _mods(a.get("text")))
+            return ok
+
+        if name == "left_click_drag":
+            mods = _mods(a.get("text"))
+            for m in mods:
+                b.key_down(m)
+            try:
+                b.move(*self._to_screen(a["start_coordinate"]))
+                b.mouse_down("left")
+                b.move(*self._to_screen(a["coordinate"]))
+                b.mouse_up("left")
+            finally:
+                for m in reversed(mods):
+                    b.key_up(m)
+            return ok
+
+        if name == "mouse_move":
+            b.move(*self._to_screen(a["coordinate"]))
+            return ok
+        if name == "left_mouse_down":
+            b.mouse_down("left")
+            return ok
+        if name == "left_mouse_up":
+            b.mouse_up("left")
+            return ok
+
+        if name == "cursor_position":
+            x, y = self._to_view(*b.cursor_position())
+            return ActionResult([{"type": "text", "text": f"X={x}, Y={y}"}])
+
+        if name == "scroll":
+            if "coordinate" in a:
+                b.move(*self._to_screen(a["coordinate"]))
+            b.scroll(a["scroll_direction"], int(a["scroll_amount"]), _mods(a.get("text")))
+            return ok
+
+        if name == "type":
+            b.type_text(a["text"])
+            return ok
+        if name == "key":
+            b.key(a["text"], int(a.get("repeat", 1)))
+            return ok
+        if name == "hold_key":
+            b.key_down(a["text"])
+            try:
+                time.sleep(min(float(a["duration"]), 300))
+            finally:
+                b.key_up(a["text"])
+            return ok
+        if name == "wait":
+            time.sleep(min(float(a["duration"]), 300))
+            return ok
+
+        return ActionResult([{"type": "text", "text": f"Unknown action: {name}"}], is_error=True)

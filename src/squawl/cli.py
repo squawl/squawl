@@ -1,0 +1,230 @@
+"""Command line entry point.
+
+  squawl "do something"     one task
+  squawl                    chat by typing
+  squawl --voice            talk to Squawl ("Hey Squawl, ..."); it talks back
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import threading
+
+from . import __version__, config, hotkeys, name
+from .backends import detect
+from .computer import Computer
+from .presence import Presence
+from .providers import PROVIDERS, create_agent, create_judge, default_model, detect_provider
+from .session import Session
+
+DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
+
+
+def _describe(name: str, args: dict) -> str:
+    return f"{name} {json.dumps(args)}" if args else name
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="squawl", description="Squawl operates your devices for you.")
+    parser.add_argument("task", nargs="*", help="what to do; leave empty to chat")
+    parser.add_argument("--voice", action="store_true", help='talk to Squawl ("Hey Squawl, ...") and hear its answers')
+    parser.add_argument("--speak", action="store_true", help="type to Squawl but hear its answers")
+    parser.add_argument("--mic-test", action="store_true", help="check your microphone: shows your level and what Squawl hears")
+    parser.add_argument("--no-overlay", action="store_true", help="don't show Squawl on the screen")
+    parser.add_argument("--name", help="what you call your Squawl, e.g. 'Pixel' (default: $SQUAWL_NAME, else Squawl)")
+    parser.add_argument("--color", default=os.environ.get("SQUAWL_COLOR"), help="Squawl's color, e.g. '#FF7EB6' (default: $SQUAWL_COLOR)")
+    parser.add_argument("--auto", action="store_true", help="don't ask before each action (use with care)")
+    parser.add_argument("--provider", choices=PROVIDERS, help="which AI to use (default: $SQUAWL_PROVIDER, else whichever key is set)")
+    parser.add_argument("--model", help="model name (default: $SQUAWL_MODEL, else depends on the provider)")
+    parser.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
+    parser.add_argument("--fast", action="store_true", help="Claude fast mode: quicker replies, costs 2x (good for demos)")
+    parser.add_argument("--max-steps", type=int, default=60)
+    parser.add_argument("--version", action="version", version=f"squawl {__version__}")
+    args = parser.parse_args(argv)
+    sys.stdout.reconfigure(line_buffering=True)  # show output right away, even when piped
+    config.load()  # ~/.config/squawl/env, so keys work however Squawl is started
+    config.legacy()  # SAL_ variables from before the rename
+    if args.name:
+        os.environ["SQUAWL_NAME"] = args.name
+    if args.mic_test:
+        return mic_test()
+
+    try:
+        provider = args.provider or detect_provider()
+        model = args.model or default_model(provider)
+        backend = detect()
+    except RuntimeError as exc:
+        print(f"squawl: {exc}", file=sys.stderr)
+        return 1
+
+    def run(presence: Presence) -> int:
+        return _run(args, provider, model, backend, presence)
+
+    if not args.no_overlay:
+        from . import overlay
+
+        if overlay.available():
+            return overlay.run(run, color=args.color)
+        print(f"{DIM}(No on-screen Squawl: install it with  pip install -e \".[overlay]\")  {RESET}", file=sys.stderr)
+    return run(Presence())
+
+
+def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
+    interactive = sys.stdin.isatty()
+
+    def confirm(name: str, action_args: dict) -> bool:
+        if not interactive:
+            print(f"squawl: can't ask before {name}: no keyboard here. Use --voice to answer out loud, "
+                  f"run Squawl in a terminal, or --auto.", file=sys.stderr)
+            return False
+        presence.state("asking", f"May I {name.replace('_', ' ')}?")
+        backend.save_focus()
+        answer = input(f"{BOLD}Allow{RESET} {_describe(name, action_args)}? [Y/n/q] ").strip().lower()
+        if answer == "q":
+            raise KeyboardInterrupt
+        backend.restore_focus()
+        presence.state("working")
+        return answer in ("", "y", "yes")
+
+    computer = Computer(backend, confirm=None if args.auto else confirm, presence=presence)
+    presence.device(backend.kind)
+    extra = {}
+    if provider == "openai":
+        def approve(message: str) -> bool:
+            presence.state("asking", message)
+            backend.save_focus()
+            ok = input(f"{BOLD}Safety check:{RESET} {message}\nContinue? [y/N] ").strip().lower() in ("y", "yes")
+            backend.restore_focus()
+            return ok
+
+        extra["approve_safety_check"] = approve
+
+    def progress(text: str) -> None:
+        print(f"{DIM}… {text}{RESET}")
+        presence.progress(text)
+
+    try:
+        agent = create_agent(
+            provider, computer=computer, model=model, effort=args.effort, max_steps=args.max_steps, fast=args.fast,
+            on_text=lambda t: print(f"{BOLD}{name()}:{RESET} {t}"),
+            on_progress=progress,
+            on_action=(lambda n, a: print(f"{DIM}→ {_describe(n, a)}{RESET}")) if args.auto else (lambda n, a: None),
+            **extra,
+        )
+    except RuntimeError as exc:
+        print(f"squawl: {exc}", file=sys.stderr)
+        return 1
+
+    speaker = listener = judge = None
+    if args.voice or args.speak:
+        try:
+            from .voice.speak import Speaker
+
+            speaker = Speaker()
+            if args.voice:
+                from .voice.listen import Listener
+
+                listener = Listener()
+                judge = create_judge(provider, model)
+        except ImportError:
+            print('squawl: voice needs extra packages:  pip install -e ".[voice]"', file=sys.stderr)
+            return 1
+
+    session = Session(agent, computer, presence, speaker=speaker, listener=listener, judge=judge,
+                      log=lambda t: print(f"{DIM}{t}{RESET}"))
+    if listener and not args.auto:
+        computer.confirm = session.confirm  # ask out loud; answer by voice or by typing
+
+    def talk_key() -> None:
+        listener.push_to_talk()
+        presence.state("listening")
+
+    try:
+        keys = hotkeys.start(on_stop=session.stop, on_talk=talk_key if listener else None)
+    except Exception as exc:  # no X server access, etc.: the terminal still works
+        keys = None
+        print(f"{DIM}(hotkeys unavailable: {exc}){RESET}", file=sys.stderr)
+
+    stop_key = hotkeys.pretty(os.environ.get("SQUAWL_STOP_KEY", hotkeys.STOP_KEY))
+    print(f"{DIM}Squawl {__version__} · {backend.name} · {provider}: {model}{' (fast)' if args.fast and provider == 'anthropic' else ''} · "
+          f"{'auto' if args.auto else 'asks before each action'} · {stop_key} stops {name()}{RESET}")
+    try:
+        if args.task:
+            session.ask(" ".join(args.task))
+            return 0
+        if listener:
+            talk = hotkeys.pretty(os.environ.get("SQUAWL_TALK_KEY", hotkeys.TALK_KEY))
+            print(f'{BOLD}Listening{RESET} on {listener.mic_name}. Say "Hey {name()}, ..." or press {talk}. You can also type.')
+            threading.Thread(target=_typed, args=(session, True), daemon=True).start()
+            session.listen_forever()
+            return 0
+        presence.state("idle")
+        return _typed(session, False)
+    except (KeyboardInterrupt, EOFError):
+        print("\nBye.")
+        return 130
+    finally:
+        if keys:
+            keys.stop()
+        if listener:
+            listener.close()
+
+
+def mic_test() -> int:
+    """Show the microphone level and transcribe what's said, until Ctrl+C."""
+    try:
+        from .voice.listen import Listener
+    except ImportError:
+        print('squawl: voice needs extra packages:  pip install -e ".[voice]"', file=sys.stderr)
+        return 1
+    from .voice.addressed import check
+
+    listener = Listener()
+    print(f"{BOLD}Microphone:{RESET} {listener.mic_name}")
+    print(f"{DIM}Pick another with SQUAWL_MIC (part of its name, from `pactl list short sources`). Ctrl+C to stop.{RESET}")
+    print(f'Say something, like "Hey {name()}, what time is it?"\n')
+
+    def meter() -> None:
+        while True:
+            bar = "#" * int(listener.level * 30)
+            print(f"\r  level [{bar:<30}]", end="", flush=True)
+            threading.Event().wait(0.1)
+
+    threading.Thread(target=meter, daemon=True).start()
+    try:
+        for text in listener.utterances():
+            meant, request = check(text)
+            print(f"\r  heard: {text}   {DIM}({'for ' + name() if meant else 'not for ' + name()}){RESET}" + " " * 10)
+    except KeyboardInterrupt:
+        print()
+    return 0
+
+
+def _typed(session: Session, background: bool) -> int:
+    while True:
+        try:
+            text = input("" if background else f"{BOLD}you>{RESET} ").strip()
+        except EOFError:
+            return 0
+        if session.answer(text):  # a yes/no to Squawl's question
+            continue
+        if text in ("exit", "quit"):
+            session.presence.close()
+            os._exit(0) if background else None
+            return 0
+        if not text:
+            continue
+        if session.busy.is_set():
+            print("(Squawl is busy; press the stop key to cancel)")
+            continue
+        if background:
+            threading.Thread(target=session.ask, args=(text,), daemon=True).start()
+        else:
+            session.ask(text)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,290 @@
+import queue
+import threading
+import time
+
+import numpy as np
+import pytest
+
+from squawl.computer import Computer, Stopped
+from squawl.presence import Presence
+from squawl.session import Session
+from squawl.voice.addressed import STOP, check
+from squawl.voice.listen import RATE, FRAME, segment
+from squawl.voice.speak import clean
+from test_computer import FakeBackend
+
+
+# ---- Who is this for? ------------------------------------------------------------------------------
+@pytest.mark.parametrize("heard,request_", [
+    ("Hey Squawl, open Firefox.", "open Firefox."),
+    ("squawl what's the weather", "what's the weather"),
+    ("Okay Squawl. Draw a cat", "Draw a cat"),
+    ("Hey Squall, turn it up", "turn it up"),  # how speech recognition usually writes it
+    ("Squawk, stop.", "stop."),
+    ("Hey school, open the browser.", "open the browser."),
+    ("Hey Squawl", ""),
+])
+def test_name_means_its_for_squawl(heard, request_):
+    assert check(heard) == (True, request_)
+
+
+def test_name_later_in_the_sentence():
+    assert check("Can you book a table, Squawl?") == (True, "Can you book a table, Squawl?")
+
+
+def test_other_talk_is_ignored_and_never_judged():
+    calls = []
+    assert check("Want to grab dinner at seven?", followup=False, judge=calls.append)[0] is False
+    assert calls == []
+    assert check("squallsy night?")[0] is False  # the name inside a word isn't the name
+    assert check("I'm going to school tomorrow.")[0] is False  # "school" only counts after "hey"
+
+
+def test_followup_asks_the_judge():
+    assert check("yes, do it", followup=True, judge=lambda t: True) == (True, "yes, do it")
+    assert check("dinner at seven?", followup=True, judge=lambda t: False)[0] is False
+
+
+def test_stop_words():
+    assert STOP.match("stop") and STOP.match("Never mind.") and not STOP.match("stop the music in 5 minutes".replace("stop", "play"))
+
+
+def test_clean_for_speech():
+    assert clean("**Done!** See [the docs](http://x.y) and `ls`.\n```\ncode\n```") == "Done! See the docs and ls."
+
+
+# ---- The conversation ------------------------------------------------------------------------------
+class Recorder(Presence):
+    def __init__(self):
+        self.states, self.heard_log = [], []
+
+    def state(self, name, text=""):
+        self.states.append(name)
+
+    def heard(self, text, addressed):
+        self.heard_log.append((text, addressed))
+
+
+class FakeAgent:
+    def __init__(self, reply="Done.", delay=0.0):
+        self.asked, self.reply, self.delay = [], reply, delay
+
+    def ask(self, text):
+        self.asked.append(text)
+        time.sleep(self.delay)
+        return self.reply
+
+
+class FakeListener:
+    def __init__(self):
+        self.paused = threading.Event()
+        self.forced = False
+
+    def take_forced(self):
+        f, self.forced = self.forced, False
+        return f
+
+
+def make(judge=None, delay=0.0):
+    agent, rec = FakeAgent(delay=delay), Recorder()
+    s = Session(agent, Computer(FakeBackend()), rec, listener=FakeListener(), judge=judge, log=lambda t: None)
+    return s, agent, rec
+
+
+def settle(s):
+    for _ in range(100):
+        if not s.busy.is_set():
+            break
+        time.sleep(0.02)
+    time.sleep(0.05)
+
+
+def test_hey_squawl_runs_the_request(monkeypatch):
+    monkeypatch.setattr("squawl.session.time.sleep", lambda s: None)
+    s, agent, rec = make()
+    s.hear("Hey Squawl, open the terminal")
+    settle(s)
+    assert agent.asked == ["open the terminal"]
+    assert rec.states[:2] == ["thinking", "speaking"]
+    assert s.followup_until > time.monotonic()
+
+
+def test_talking_to_someone_else_is_ignored():
+    s, agent, rec = make()
+    s.hear("Want to grab dinner at seven?")
+    assert agent.asked == [] and rec.states == ["ignored"] and rec.heard_log == [("Want to grab dinner at seven?", False)]
+
+
+def test_followup_uses_the_judge(monkeypatch):
+    monkeypatch.setattr("squawl.session.time.sleep", lambda s: None)
+    verdicts = iter([False, True])
+    s, agent, rec = make(judge=lambda heard, reply: next(verdicts))
+    s.followup_until = time.monotonic() + 5
+    s.hear("dinner at seven?")
+    s.hear("yes please")
+    settle(s)
+    assert agent.asked == ["yes please"]
+
+
+def test_push_to_talk_needs_no_name(monkeypatch):
+    monkeypatch.setattr("squawl.session.time.sleep", lambda s: None)
+    s, agent, rec = make()
+    s.listener.forced = True
+    s.hear("open the files app")
+    settle(s)
+    assert agent.asked == ["open the files app"]
+
+
+def test_just_the_name_wakes_squawl():
+    s, agent, rec = make()
+    s.hear("Hey Squawl")
+    assert agent.asked == [] and rec.states == ["wake"]
+
+
+def test_squawl_stop_while_busy():
+    s, agent, rec = make(delay=0.3)
+    s.hear("Squawl, download the report")
+    time.sleep(0.05)
+    s.hear("Squawl, stop")
+    assert s.computer.stop_event.is_set()
+    assert "oops" in rec.states
+
+
+# ---- Stopping and hiding -----------------------------------------------------------------------------
+class HidingPresence(Presence):
+    def __init__(self):
+        self.hidden_count, self.actions = 0, []
+
+    def hidden(self):
+        from contextlib import contextmanager
+
+        @contextmanager
+        def cm():
+            self.hidden_count += 1
+            yield
+        return cm()
+
+    def action(self, name, point):
+        self.actions.append((name, point))
+
+
+def test_screenshots_hide_squawl_and_actions_report_the_target():
+    p = HidingPresence()
+    c = Computer(FakeBackend(), presence=p)
+    c.run("screenshot", {})
+    c.run("left_click", {"coordinate": [100, 50]})
+    assert p.hidden_count == 1
+    assert p.actions == [("left_click", c._to_screen([100, 50]))]
+
+
+def test_stop_event_stops_the_next_action():
+    c = Computer(FakeBackend())
+    c.stop_event.set()
+    with pytest.raises(Stopped):
+        c.run("left_click", {"coordinate": [1, 1]})
+
+
+# ---- Listening -------------------------------------------------------------------------------------
+def test_segment_cuts_speech_out_of_silence():
+    class L:
+        paused = threading.Event()
+        _closed = threading.Event()
+        level = 0.0
+
+    frames = queue.Queue()
+    rng = np.random.default_rng(0)
+    def quiet(n):
+        return [rng.normal(0, 0.001, FRAME).astype("float32") for _ in range(n)]
+    loud = [(0.2 * np.sin(np.arange(FRAME) / 5)).astype("float32") for _ in range(40)]  # 1.2 s "speech"
+    for f in quiet(30) + loud + quiet(40):
+        frames.put(f)
+    listener = L()
+    out = []
+    for audio in segment(frames, listener):
+        out.append(audio)
+        listener._closed.set()
+    assert len(out) == 1
+    assert 1.0 < len(out[0]) / RATE < 2.6
+
+
+# ---- Background awareness ----------------------------------------------------------------------------
+def test_ink_follows_the_background():
+    from squawl.overlay import ink_for
+
+    dark = np.full((10, 10, 3), 20, np.uint8)
+    light = np.full((10, 10, 3), 235, np.uint8)
+    mid = np.full((10, 10, 3), 132, np.uint8)
+    busy = np.zeros((10, 10, 3), np.uint8)
+    busy[::2] = 255
+    assert ink_for(dark) == "silver"
+    assert ink_for(light) == "black"
+    assert ink_for(mid) == "plate"
+    assert ink_for(busy) == "plate"
+
+
+def test_pointing_words_add_the_pointer_position():
+    s, agent, rec = make()
+    s.computer.backend.cursor_position = lambda: (1280, 720)
+    note = s.pointing_note("what's this?")
+    x, y = s.computer._to_view(1280, 720)
+    assert f"x={x}, y={y}" in note
+    assert s.pointing_note("open the terminal") == ""
+
+
+def test_pick_mic_skips_virtual_devices(monkeypatch):
+    import squawl.voice.listen as L
+
+    srcs = ["alsa_input.pci-0000_00_1f.3.analog-stereo", "alsa_input.platform-snd_aloop.0.3.analog-stereo",
+            "alsa_input.usb-046d_Brio_100.mono-fallback"]
+    monkeypatch.setattr(L, "_sources", lambda: (srcs, srcs[1]))  # default is the loopback
+    assert L.pick_mic() == srcs[2]  # a real mic, USB first
+    assert L.pick_mic("pci") == srcs[0]  # SQUAWL_MIC picks by name
+    monkeypatch.setattr(L, "_sources", lambda: (srcs, srcs[0]))
+    assert L.pick_mic() == srcs[0]  # a real default is used as is
+
+
+def test_confirm_by_voice(monkeypatch):
+    monkeypatch.setattr("squawl.session.time.sleep", lambda s: None)
+    s, agent, rec = make()
+    results = []
+    for said in ["Yes", "no thanks", "Squawl, yes to all"]:
+        t = threading.Thread(target=lambda: results.append(s.confirm("left_click", {"coordinate": [1, 1]})))
+        t.start()
+        for _ in range(100):
+            if s.awaiting.is_set():
+                break
+            time.sleep(0.01)
+        s.hear(said)  # the microphone's next sentence is the answer, no name needed
+        t.join(2)
+    assert results == [True, False, True]
+    assert s.confirm("type", {"text": "hi"}) is True  # "yes to all" covers the rest of the request
+
+
+def test_no_answer_means_no(monkeypatch):
+    monkeypatch.setattr("squawl.session.ANSWER_SECONDS", 0.05)
+    s, agent, rec = make()
+    assert s.confirm("key", {"text": "ctrl+w"}) is False
+    assert "asking" in rec.states
+
+
+@pytest.mark.parametrize("heard,meant,request_", [
+    ("Hey Pixel, open Firefox.", True, "open Firefox."),
+    ("hey pixle what's the weather", True, "what's the weather"),  # near-miss after "hey"
+    ("Thanks, Pixel.", True, "Thanks, Pixel."),
+    ("Hey Squawl, open the browser.", True, "open the browser."),  # the original name still works
+    ("Pixelated photos again.", False, "Pixelated photos again."),  # the name inside a word isn't it
+    ("Hey Peter, want dinner?", False, "Hey Peter, want dinner?"),  # another name isn't it
+])
+def test_custom_name(monkeypatch, heard, meant, request_):
+    monkeypatch.setenv("SQUAWL_NAME", "Pixel")
+    assert check(heard) == (meant, request_)
+
+
+def test_custom_name_in_prompts(monkeypatch):
+    from squawl.providers import JUDGE_PROMPT
+    from squawl.providers.common import system_prompt
+
+    monkeypatch.setenv("SQUAWL_NAME", "  Mister   Blue ")
+    assert system_prompt().startswith("You are Mister Blue,")
+    assert check("Hey Mister Blue, lights off") == (True, "lights off")
+    assert "named Mister Blue" in JUDGE_PROMPT.format(name="Mister Blue", reply="", heard="")

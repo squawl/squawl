@@ -1,0 +1,32 @@
+"""Global hotkeys that work from any app.
+
+  SQUAWL_STOP_KEY (default Ctrl+Alt+X): stop whatever Squawl is doing, right now.
+  SQUAWL_TALK_KEY (default Ctrl+Alt+Space): talk to Squawl without saying its name.
+
+Keys use pynput's format, e.g. "<ctrl>+<alt>+x".
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Callable
+
+STOP_KEY = "<ctrl>+<alt>+x"
+TALK_KEY = "<ctrl>+<alt>+<space>"
+
+
+def pretty(combo: str) -> str:
+    return "+".join(p.strip("<>").capitalize() for p in combo.split("+"))
+
+
+def start(on_stop: Callable[[], None], on_talk: Callable[[], None] | None = None):
+    """Start listening for the hotkeys in the background. Returns the listener (call .stop())."""
+    from pynput import keyboard
+
+    keys = {os.environ.get("SQUAWL_STOP_KEY", STOP_KEY): on_stop}
+    if on_talk:
+        keys[os.environ.get("SQUAWL_TALK_KEY", TALK_KEY)] = on_talk
+    listener = keyboard.GlobalHotKeys(keys)
+    listener.daemon = True
+    listener.start()
+    return listener
