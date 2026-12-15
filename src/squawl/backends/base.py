@@ -75,6 +75,14 @@ class Backend(ABC):
     def activate(self, window: str) -> None:
         """Give a window keyboard focus."""
 
+    def typing_goes_to(self, window: str) -> bool:
+        """Would a key press land in this window?"""
+        return self.active_window() == window
+
+    def covers(self, window: str, x: int, y: int) -> bool:
+        """Would a click at this point land in this window?"""
+        return False
+
     def paste(self, text: str) -> bool:
         """Insert text at the cursor through the clipboard. False if that's not possible."""
         return False

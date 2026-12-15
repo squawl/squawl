@@ -309,10 +309,10 @@ function showReply(text) {
   openCard(false); card.classList.remove("more");
   card.classList.toggle("more", cardText.scrollHeight > cardText.clientHeight + 4);
   const now = performance.now();
-  Object.assign(reply, { on: true, shownAt: now, over: 0, until: now + Math.min(90000, Math.max(8000, text.length * 65)) });
+  Object.assign(reply, { on: true, ask: false, shownAt: now, over: 0, until: now + Math.min(90000, Math.max(8000, text.length * 65)) });
   card.classList.add("on");
 }
-function hideReply() { reply.on = false; card.classList.remove("on"); openCard(false); }
+function hideReply() { reply.on = reply.ask = false; card.classList.remove("on"); openCard(false); }
 function placeReply(now, dt) {
   if (!reply.on) return;
   const r = reply.box, p = pointer;
@@ -320,14 +320,14 @@ function placeReply(now, dt) {
   reply.over = over ? reply.over + dt : 0;
   if (over) reply.until = Math.max(reply.until, now + 2500);
   if (reply.over > .18 && !reply.open && card.classList.contains("more")) openCard(true);
-  if (reply.open && !over) openCard(false);
+  if (reply.open && !over && !reply.ask) openCard(false);
   if (now > reply.until) { hideReply(); return; }
-  if (reply.open && cardText.scrollHeight > cardText.clientHeight) {
+  if (reply.open && over && cardText.scrollHeight > cardText.clientHeight) {
     const y = (p.y - r.y) / r.h, push = y > .75 ? (y - .75) * 4 : y < .25 ? (y - .25) * 4 : 0;
     cardText.scrollTop += push * 620 * dt;
   }
   const w = card.offsetWidth, h = card.offsetHeight, sw = stage.clientWidth, sh = stage.clientHeight, H = size().H;
-  if (!reply.open) {  // stay put while it's being read
+  if (!reply.open || reply.ask) {  // stay put while it's being read
     reply.foot = S.y - H * 1.08; reply.mid = S.x;
     reply.above = reply.foot - h > 12;
   }
@@ -692,7 +692,7 @@ window.addEventListener("resize", () => { if (!OVERLAY) drawBg(); S.x = clampX(S
 
 // ---- Overlay API: the Squawl app calls these (see src/squawl/overlay) ---------------------------------
 const BODY_FOR = { computer: "screen", phone: "phone", home: "bulb", browser: "window" };
-let deviceBody = "screen", workTarget = null, working = false, flashTimer = 0, youTimer = 0;
+let deviceBody = "screen", workTarget = null, lastTarget = null, working = false, flashTimer = 0, youTimer = 0;
 const clamp = (v, m) => Math.max(-m, Math.min(m, v));
 play.work = async function () {
   label("computer"); setMark(""); hush(); await become(deviceBody); setEye("open");
@@ -738,11 +738,18 @@ window.squawl = {
       done: () => play.done().then(() => play.idle()), oops: () => play.oops().then(() => play.idle()),
     }[name];
     if (go) start(go);
-    if (text && name !== "speaking") setTimeout(() => flash(text, name === "asking" ? 30000 : 5000), 350);
+    if (name === "asking") {  // stay up, show everything, and point at the spot it's about
+      const at = lastTarget;
+      setTimeout(() => {
+        if (stateKey !== "asking") return;
+        if (text) { showReply(text); reply.until = Infinity; if (card.classList.contains("more")) openCard(reply.ask = true); }
+        if (at && at.x != null) { cursorEl.style.left = at.x + "px"; cursorEl.style.top = at.y + "px"; cursorEl.classList.add("on"); }
+      }, 350);
+    } else if (text && name !== "speaking") setTimeout(() => flash(text), 350);
   },
   act(x, y) {  // CSS pixels in this window, or nulls when there's no target
     if (!working) this.state("working");
-    workTarget = { x, y };
+    workTarget = lastTarget = { x, y };
   },
   say: (text) => flash(text),
   pointer(x, y) { pointer = { x, y, at: performance.now() }; },

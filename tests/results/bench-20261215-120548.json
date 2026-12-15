@@ -1,0 +1,40 @@
+{
+ "squawl": "0.1.1",
+ "date": "2026-12-15",
+ "cpu": "11th Gen Intel(R) Core(TM) i7-11700K @ 3.60GHz",
+ "python": "3.12.13",
+ "screen": "1280x800, Xvfb",
+ "results": {
+  "clicks per second, calm": {
+   "median": 1.7,
+   "exact": "3 of 3 runs"
+  },
+  "clicks per second, normal": {
+   "median": 19.8,
+   "exact": "3 of 3 runs"
+  },
+  "clicks per second, fast": {
+   "median": 3732.8,
+   "exact": "3 of 3 runs"
+  },
+  "type, 2064 characters, seconds": {
+   "median": 12.99,
+   "exact": "3 of 3 runs"
+  },
+  "paste_text, 2064 characters, seconds": {
+   "median": 0.66,
+   "exact": "3 of 3 runs"
+  },
+  "screenshot, seconds": {
+   "median": 0.016
+  },
+  "compress a screenshot, 0.1.0, seconds": {
+   "median": 0.378,
+   "bytes": 677174
+  },
+  "compress a screenshot, now, seconds": {
+   "median": 0.042,
+   "bytes": 809552
+  }
+ }
+}

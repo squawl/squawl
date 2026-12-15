@@ -228,3 +228,6 @@ web/*.mkv
 # Built by art/character.py
 art/live.html
 art/preview.html
+
+# The built website
+_site/

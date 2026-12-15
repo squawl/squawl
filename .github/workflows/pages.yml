@@ -4,7 +4,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ["web/**", "art/**", ".github/workflows/pages.yml"]
+    paths: ["web/**", "art/**", "blog/**", "tests/results/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -24,13 +24,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - name: Assemble the site
-        # The pages use ../art/ paths, which land on /art/ at the site root.
+      - name: Build the site
         run: |
-          mkdir -p _site/art
-          cp -r web/. _site/
-          cp -r art/squawl _site/art/
-          touch _site/.nojekyll
+          sudo apt-get update && sudo apt-get install -y librsvg2-bin
+          pip install markdown==3.11.4
+          python blog/build.py _site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

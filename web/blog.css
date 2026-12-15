@@ -1,0 +1,52 @@
+/* Blog posts and the list of them. */
+nav ul a[aria-current="page"] { color: var(--text); }
+main { max-width: 720px; margin: 0 auto; padding: 48px 24px 40px; }
+h1 { font-size: clamp(36px, 6vw, 54px); line-height: 1.08; letter-spacing: -0.03em; margin: 0 0 18px; font-weight: 800; text-wrap: balance; }
+.lead { font-size: 20px; color: var(--muted); margin: 0 0 20px; }
+.when { color: var(--muted); font-size: 15px; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.when a { font-weight: 700; color: var(--text); }
+.draft { background: var(--tile); color: var(--text); border-radius: 999px; padding: 0 12px; font-weight: 700; }
+article { font-size: 18px; line-height: 1.65; }
+article h2 { font-size: 27px; letter-spacing: -0.02em; margin: 44px 0 10px; }
+article p, article ul { margin: 0 0 18px; }
+article li { margin: 8px 0; }
+article a { text-decoration-color: var(--blue); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+article :not(pre) > code { white-space: nowrap; background: var(--tile); padding: 2px 7px; border-radius: 8px; font-size: .88em; }
+article pre { background: var(--code-bg); color: #E3E7EE; border-radius: var(--radius); padding: 18px 22px; overflow-x: auto; font-size: 15px; }
+article pre, article .code { margin-bottom: 20px; }
+article video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); background: #000; margin: 26px 0; }
+article table { width: 100%; border-collapse: collapse; margin: 22px 0 26px; font-size: 16px; }
+article th, article td { text-align: left; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); font-weight: 400; }
+article thead th { font-weight: 700; }
+/* Charts: one blue, every bar labeled. */
+.chart { margin: 26px 0 30px; }
+.chart caption { text-align: left; font-weight: 700; padding-bottom: 10px; }
+.chart tbody th, .chart td { border: 0; padding: 7px 0; white-space: nowrap; }
+.chart tbody th { width: 1%; padding-right: 16px; color: var(--muted); }
+.chart td { border-left: 1px solid var(--muted); }
+.chart .bar { display: inline-block; vertical-align: middle; height: 22px; min-width: 3px; background: var(--blue); border-radius: 0 4px 4px 0; }
+.chart b { margin-left: 10px; font-variant-numeric: tabular-nums; }
+.posts { list-style: none; padding: 0; margin: 28px 0 0; }
+.art { display: block; width: 100%; height: auto; border-radius: var(--radius); margin: 0 0 26px; }
+.posts a { display: grid; grid-template-columns: 240px 1fr; gap: 26px; align-items: center; padding: 24px 0; border-top: 1px solid var(--line); text-decoration: none; }
+.posts img { width: 100%; height: auto; border-radius: var(--radius); transition: transform .3s cubic-bezier(.3, .7, .3, 1.5), border-radius .3s; }
+.posts a:hover img { transform: rotate(-1.5deg) scale(1.03); border-radius: 46% 54% 50% 50% / 24% 26% 24% 26%; }
+.posts div { display: grid; gap: 5px; }
+@media (max-width: 560px) { article pre { padding-top: 54px; } .posts a { grid-template-columns: 1fr; gap: 14px; } }
+@media (prefers-reduced-motion: reduce) { .posts img { transition: none; } .posts a:hover img { transform: none; } }
+.posts b { font-size: 23px; letter-spacing: -0.015em; }
+.posts a:hover b { text-decoration: underline; text-decoration-color: var(--blue); text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.posts span { color: var(--muted); } .posts small { color: var(--muted); font-size: 14px; }
+.share { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 48px; padding-top: 26px; border-top: 1px solid var(--line); }
+.share .social { flex-basis: auto; margin: 0; gap: 10px; }
+.share span { color: var(--muted); font-size: 15px; }
+/* Search: "/" jumps here. */
+.search { display: flex; align-items: center; gap: 10px; background: var(--card); border: 2px solid var(--line); border-radius: 999px; padding: 0 16px 0 22px; margin-top: 26px; cursor: text; }
+.search[hidden], .posts li[hidden] { display: none; }
+.search:focus-within { border-color: var(--blue); }
+.search input { flex: 1; min-width: 0; font: inherit; font-size: 17px; color: var(--text); background: none; border: 0; outline: 0; padding: 12px 0; }
+.search kbd { font: 700 14px/1 ui-monospace, monospace; color: var(--muted); background: var(--tile); border-radius: 8px; padding: 6px 10px; }
+.search:focus-within kbd { visibility: hidden; }
+@media (hover: none) { .search kbd { display: none; } }
+#found { color: var(--muted); margin: 14px 0 0; min-height: 1.5em; } #found + .posts { margin-top: 4px; }
+#more { color: var(--muted); text-align: center; padding: 20px 0; }

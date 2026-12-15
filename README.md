@@ -58,7 +58,7 @@ Squawl drives your real mouse and keyboard and sends screenshots to the model.
 
 - Keep confirmations on until you trust it, and use a VM or spare account for anything risky.
 - Don't leave secrets on screen.
-- Web pages and documents can carry text meant to trick it. It asks before purchases, messages, deletions and passwords, but don't rely on that alone.
+- Web pages and documents can carry text meant to trick it. It asks before purchases, messages, deletions and passwords, but don't rely on that alone. Squawl can't type or click in the terminal where you answer it.
 
 ## How it's built
 
@@ -73,7 +73,7 @@ A provider (`src/squawl/providers/`) turns a model's actions into `Computer` cal
 
 ## Contributing
 
-Issues and pull requests welcome, new backends especially. Read [CONTRIBUTING.md](CONTRIBUTING.md) and sign off commits with `git commit -s` ([DCO](DCO)). Logos and art are in [`art/`](art/README.md), free to use.
+Issues and pull requests welcome, new backends especially. Read [CONTRIBUTING.md](CONTRIBUTING.md) and sign off commits with `git commit -s` ([DCO](DCO)). Logos and art are in [`art/`](art/README.md).
 
 ```sh
 git clone https://github.com/squawl/squawl.git && cd squawl
@@ -82,4 +82,4 @@ pip install -e ".[all,dev]" && pytest
 
 ## License
 
-MIT
+The code is MIT. The Squawl name, logo and mascot aren't part of that: please don't use them for other projects. [What's fine and what isn't](TRADEMARKS.md).

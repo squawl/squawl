@@ -18,6 +18,7 @@ import queue
 import re
 import threading
 import time
+import unicodedata
 from collections import deque
 from typing import Callable
 
@@ -39,19 +40,34 @@ def _trim(half: str) -> str:
     return half.rstrip(" .\u2026,-")
 
 
+def visible(text: str) -> str:
+    """Text with nothing hidden: control and invisible characters show up as codes."""
+    return "".join(c if c in "\n\t" or unicodedata.category(c)[0] != "C" else f"\\u{ord(c):04x}" for c in text)
+
+
 def describe(name: str, args: dict) -> str:
-    """An action in plain words, for asking permission out loud."""
-    text = str(args.get("text") or "")
-    short = text if len(text) <= 40 else text[:37] + "\u2026"
+    """An action in plain words, short enough to say. `details()` has the rest."""
+    text = visible(str(args.get("text") or ""))
+    line = text.strip().splitlines()[0] if text.strip() else text
+    short = line if len(line) <= 40 else line[:37] + "\u2026"
+    words = f"\u201c{short}\u201d"
+    if details(name, args):
+        enters = text.count("\n") if name == "type" else 0
+        words += f" and more, {len(text)} characters" + (f", pressing Enter {enters} times" if enters > 1 else ", then press Enter" if enters else "")
     return {
         "left_click": "click there", "double_click": "double-click there", "triple_click": "triple-click there",
         "right_click": "right-click there", "middle_click": "middle-click there",
         "left_click_drag": "drag that", "left_mouse_down": "press the mouse button", "left_mouse_up": "release the mouse button",
         "click_points": f"click {len(args.get('points') or [])} spots",
-        "paste_text": f"paste {text.count(chr(10)) + 1} lines" if "\n" in text else f"paste \u201c{short}\u201d",
         "scroll": f"scroll {args.get('scroll_direction', '')}".strip(),
-        "type": f"type \u201c{short}\u201d", "key": f"press {short}", "hold_key": f"hold {short}",
+        "type": f"type {words}", "paste_text": f"paste {words}", "key": f"press {text}", "hold_key": f"hold {text}",
     }.get(name, name.replace("_", " "))
+
+
+def details(name: str, args: dict) -> str:
+    """Everything that would be typed or pasted, when describe() can't hold it."""
+    text = visible(str(args.get("text") or ""))
+    return text if name in ("type", "paste_text") and (len(text) > 40 or "\n" in text) else ""
 
 
 # "what's this?", "fix that", "click here": the user is probably pointing with the mouse.
@@ -178,16 +194,18 @@ class Session:
         request. Anything else is a no, returned in your words so the model knows why."""
         if self.trust_task:
             return True
-        return self.ask_user(f"Okay to {describe(name, args)}?")
+        return self.ask_user(f"Okay to {describe(name, args)}?", details(name, args))
 
-    def ask_user(self, question: str) -> bool | str:
+    def ask_user(self, question: str, details: str = "") -> bool | str:
         """Ask a yes/no question and wait for a spoken or typed answer: True, or what was said
-        instead of yes (empty after 30 seconds of silence)."""
+        instead of yes (empty after 30 seconds of silence). `details` is shown but not spoken."""
+        for line in details.splitlines():
+            self.log(f"  | {line}")
         self.log(f"{my_name()} asks: {question}  (yes / no / keep going)")
         while not self._answers.empty():
             self._answers.get_nowait()
         self.awaiting.set()
-        self.presence.state("asking", question)
+        self.presence.state("asking", f"{question}\n```\n{details}\n```" if details else question)
         try:
             if self.speaker:
                 self._say_out_loud(question)

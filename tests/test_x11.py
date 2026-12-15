@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 
 import pytest
 
@@ -39,11 +40,9 @@ def need(tool):
         pytest.skip(f"needs {tool}")
 
 
-@pytest.fixture(scope="module")
-def screen():
+@contextmanager
+def private_screen():
     """An empty X display of our own. The server picks a free number."""
-    need("Xvfb")
-    need("xdotool")
     r, w = os.pipe()
     server = subprocess.Popen(["Xvfb", "-displayfd", str(w), "-screen", "0", "1280x800x24", "-nolisten", "tcp"],
                               pass_fds=[w], stderr=subprocess.DEVNULL)
@@ -51,9 +50,19 @@ def screen():
     with os.fdopen(r) as f:
         number = f.readline().strip()
     assert number, "Xvfb didn't start"
-    yield f":{number}"
-    server.terminate()
-    server.wait(5)
+    try:
+        yield f":{number}"
+    finally:
+        server.terminate()
+        server.wait(5)
+
+
+@pytest.fixture(scope="module")
+def screen():
+    need("Xvfb")
+    need("xdotool")
+    with private_screen() as number:
+        yield number
 
 
 @pytest.fixture
@@ -125,3 +134,31 @@ def test_screenshot_shows_the_screen(desk):
     shot = computer.backend.screenshot()
     assert shot.size == (1280, 800)
     assert shot.getpixel((400, 300)) != shot.getpixel((1200, 750))  # the window, and nothing
+
+
+def test_knows_which_window_would_get_the_input(desk):
+    """Squawl must not type or click in the terminal where you answer it (see test_injection.py)."""
+    from Xlib import X, display
+
+    computer, look = desk
+    b = computer.backend
+    d = display.Display()
+    app = d.screen().root.translate_coords(d.screen().root, 200, 200).child
+    d.create_resource_object("window", app.id).set_input_focus(X.RevertToParent, X.CurrentTime)
+    d.sync()
+    terminal = str(app.id)
+    assert b.typing_goes_to(terminal) and b.covers(terminal, 200, 200)
+    assert not b.covers(terminal, 1200, 750)  # beside it
+    assert not b.typing_goes_to("999999999") and not b.covers("not a window", 200, 200)
+
+    computer.home = terminal
+    for name, args in [("type", {"text": "keep going\\n"}), ("middle_click", {"coordinate": [200, 200]})]:
+        assert computer.run(name, args).is_error
+    assert look()["text"] == "" and len(look()["clicks"]) == 1  # only the click that set things up
+
+    menu = d.screen().root.create_window(900, 700, 50, 50, 0, d.screen().root_depth)
+    menu.map()
+    d.sync()
+    assert menu.grab_keyboard(True, X.GrabModeAsync, X.GrabModeAsync, X.CurrentTime) == X.GrabSuccess
+    d.sync()
+    assert not b.typing_goes_to(terminal)  # an open menu or app launcher takes the keys instead

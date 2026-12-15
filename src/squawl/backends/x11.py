@@ -10,7 +10,7 @@ import time
 
 import mss
 from PIL import Image
-from Xlib import X, display
+from Xlib import X, display, error
 from Xlib.ext import xtest
 
 from .base import Backend
@@ -175,6 +175,39 @@ class X11Backend(Backend):
             _xdo("windowfocus", window)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             pass
+
+    def _top(self, window: int) -> int:
+        """The window as the desktop sees it, with its frame: the one directly under the root."""
+        w = self._x.create_resource_object("window", window)
+        while True:
+            tree = w.query_tree()
+            if not tree.parent or tree.parent == tree.root:
+                return w.id
+            w = tree.parent
+
+    def _grabbed(self) -> bool:
+        """Does a menu or the desktop itself (app launcher, window switcher) have the keyboard?"""
+        root = self._x.screen().root
+        if root.grab_keyboard(False, X.GrabModeAsync, X.GrabModeAsync, X.CurrentTime) != X.GrabSuccess:
+            return True
+        self._x.ungrab_keyboard(X.CurrentTime)
+        self._x.sync()
+        return False
+
+    def typing_goes_to(self, window: str) -> bool:
+        try:
+            focus = getattr(self._x.get_input_focus().focus, "id", 0)
+            return bool(focus) and self._top(focus) == self._top(int(window)) and not self._grabbed()
+        except (error.XError, ValueError):
+            return False
+
+    def covers(self, window: str, x: int, y: int) -> bool:
+        try:
+            root = self._x.screen().root
+            at = root.translate_coords(root, x + self._monitor["left"], y + self._monitor["top"]).child
+            return bool(at) and at.id == self._top(int(window)) and not self._grabbed()
+        except (error.XError, ValueError):
+            return False
 
     def idle_seconds(self) -> float | None:
         return self._idle.seconds() if self._idle else None

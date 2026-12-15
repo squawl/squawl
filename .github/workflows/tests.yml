@@ -3,7 +3,7 @@ name: Tests
 on:
   push:
     branches: [main]
-    paths: ["src/**", "tests/**", "pyproject.toml", ".github/workflows/tests.yml"]
+    paths: ["src/**", "tests/**", "blog/**", "web/**", "pyproject.toml", ".github/workflows/tests.yml"]
   pull_request:
 
 permissions:

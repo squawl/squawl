@@ -36,6 +36,7 @@ CLICKS = {"left_click", "right_click", "middle_click", "double_click", "triple_c
 MAX_POINTS = 500  # per click_points call
 # Squawl holds its next action until you've left the keyboard and mouse alone this long.
 YOUR_TURN = 1.0
+OFF_LIMITS = "That's the window where the user talks to you, so it's off limits. Use another window."
 
 
 def fit_size(width: int, height: int, max_long_edge: int = MAX_LONG_EDGE) -> tuple[int, int]:
@@ -58,6 +59,13 @@ def _png_block(img: Image.Image) -> dict[str, Any]:
 
 def _mods(text: str | None) -> list[str]:
     return [m for m in (text or "").split("+") if m]
+
+
+def _for_the_desktop(combo: str) -> bool:
+    """Shortcuts the desktop takes before any window sees them, like Super or Alt+Tab."""
+    keys = {k.lower() for k in combo.split("+")}
+    return bool(keys & {"super", "super_l", "super_r", "meta", "cmd", "print"}) or keys >= {"ctrl", "alt"} \
+        or (keys in ({"alt", "tab"}, {"alt", "shift", "tab"}, {"alt", "f2"}))
 
 
 class Stopped(Exception):
@@ -106,6 +114,8 @@ class Computer:
     # home: where you type to Squawl (the terminal it started in). work: the window Squawl
     # last clicked. If you click home to type while Squawl works, it waits until you pause,
     # then puts its own window back in front before pressing keys.
+    # Squawl can't type or click there itself: a web page that tricked the model could otherwise
+    # have it answer its own questions.
     home: str | None = None
     work: str | None = None
     _last_input = 0.0
@@ -133,8 +143,23 @@ class Computer:
             raise Stopped()
 
     def _back_to_work(self) -> None:
-        if self.home and self.work and self.work != self.home and self.backend.active_window() == self.home:
+        if self.home and self.work and self.work != self.home and self.backend.typing_goes_to(self.home):
             self.backend.activate(self.work)
+
+    def _keep_out_of_home(self, name: str, a: dict[str, Any]) -> None:
+        if not self.home:
+            return
+        if name in KEYBOARD and not (name in ("key", "hold_key") and _for_the_desktop(a["text"])):
+            if self.backend.typing_goes_to(self.home):
+                raise PermissionError(OFF_LIMITS)
+        if name in CLICKS or name == "left_mouse_down":
+            points = a.get("points") or [a[k] for k in ("start_coordinate", "coordinate") if a.get(k)]
+            spots = [self._to_screen(p) for p in points] or [self.backend.cursor_position()]
+            if any(self.backend.covers(self.home, *spot) for spot in spots):
+                raise PermissionError(OFF_LIMITS)
+        if name == "left_mouse_up" and self.backend.covers(self.home, *self.backend.cursor_position()):
+            self.backend.mouse_up("left")  # don't leave the button down, but say so
+            raise PermissionError(OFF_LIMITS)
 
     def run(self, name: str, args: dict[str, Any]) -> ActionResult:
         """Do one action. `on_timing`, if set, hears how long the model, you and the action took."""
@@ -180,6 +205,7 @@ class Computer:
 
     def _try(self, name: str, args: dict[str, Any]) -> ActionResult:
         try:
+            self._keep_out_of_home(name, args)
             return self._run(name, args)
         except Stopped:
             raise
@@ -290,12 +316,12 @@ class Computer:
         if name == "hold_key":
             b.key_down(a["text"])
             try:
-                time.sleep(min(float(a["duration"]), 300))
+                self._rest(time.monotonic() + min(float(a["duration"]), 300))
             finally:
                 b.key_up(a["text"])
             return ok
         if name == "wait":
-            time.sleep(min(float(a["duration"]), 300))
+            self._rest(time.monotonic() + min(float(a["duration"]), 300))
             return ok
 
         return ActionResult([{"type": "text", "text": f"Unknown action: {name}"}], is_error=True)

@@ -1,4 +1,6 @@
 /* Shared by every page on squawl.ai. */
+@font-face { font-family: "Nunito"; src: url("fonts/nunito.woff2") format("woff2"); font-weight: 200 1000; font-display: swap; }
+@font-face { font-family: "Sniglet"; src: url("fonts/sniglet.woff2") format("woff2"); font-weight: 800; font-display: swap; }
 :root {
   --blue: #2E9BFF; --black: #0B0C10; --silver: #E3E7EE;
   --body: var(--blue);
@@ -9,7 +11,7 @@
   --code-bg: #0B0C10;
   --radius: 20px;     /* cards, panels, code, bubbles */
   --radius-sm: 12px;  /* icons, fields, small buttons */
-  font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Quicksand", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Nunito", ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 /* Dark theme: follows the system until you pick one with the switch (data-theme on <html>). */
 :root[data-theme="dark"] { --bg: #0E1014; --card: #171A21; --muted: #9AA1AD; --line: #2A2E37;
@@ -77,6 +79,15 @@ footer nav { display: flex; gap: 22px; flex-wrap: wrap; }
 footer a { text-decoration: none; font-weight: 700; color: var(--muted); }
 footer a:hover { color: var(--text); }
 /* Squawl peeks over the top edge of the footer and watches the cursor. */
+/* Where else to find us. Each blob is a little different, like Squawl. */
+.social { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 22px; }
+.social a, .social button { border: 0; padding: 0; cursor: pointer; display: grid; place-items: center; width: 50px; height: 48px; background: var(--tile); color: var(--text); border-radius: 54% 46% 48% 52% / 58% 56% 44% 42%;
+            transition: background .2s, color .2s, transform .3s cubic-bezier(.3, .7, .3, 1.6), border-radius .3s; }
+.social a:nth-child(2n) { border-radius: 46% 54% 53% 47% / 54% 60% 40% 46%; }
+.social a:nth-child(3n) { border-radius: 51% 49% 44% 56% / 62% 52% 48% 38%; }
+.social a:hover, .social a:focus-visible, .social button:hover, .social button:focus-visible { background: var(--body, var(--blue)); color: #0B0C10; transform: translateY(-5px) rotate(-4deg); border-radius: 48% 52% 55% 45% / 50% 48% 52% 50%; }
+.social svg { width: 21px; height: 21px; fill: currentColor; }
+@media (prefers-reduced-motion: reduce) { .social > * { transition: none; } .social > :hover { transform: none; } }
 .peek { position: absolute; right: 12%; top: -97px; width: 90px; height: 60px; padding: 0; border: 0;
   background: none; overflow: hidden; cursor: pointer; }
 .peek svg { display: block; width: 90px; height: 86px; transform: translateY(46px);
@@ -85,7 +96,7 @@ footer.seen .peek svg { transform: translateY(6px); }
 .peek .body { fill: var(--body, #2E9BFF); transition: fill .3s; }
 .peek .pupil { transition: translate .12s; }
 .peek:focus-visible { outline: 3px solid var(--body, #2E9BFF); outline-offset: 4px; border-radius: 12px; }
-@media (max-width: 640px) { .peek { right: 24px; } footer .wrap { flex-direction: column; align-items: flex-start; gap: 14px; } }
+@media (max-width: 640px) { .peek { right: 24px; } footer .wrap { flex-direction: column; align-items: flex-start; gap: 14px; } .social { justify-content: flex-start; gap: 6px; margin-top: 8px; } .social a, .social button { width: 44px; height: 43px; } }
 picture { display: contents; }
 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

@@ -19,7 +19,7 @@ from .computer import Computer
 from .phrases import parse_answer
 from .presence import Presence
 from .providers import PROVIDERS, create_agent, create_judge, default_model, detect_provider
-from .session import Session, describe
+from .session import Session, describe, details, visible
 from .voice.addressed import strip_name
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
@@ -30,7 +30,7 @@ _SHORT = {"": "yes", "y": "yes", "n": "no", "a": "keep going"}
 
 
 def _describe(name: str, args: dict) -> str:
-    if name in ("click_points", "paste_text"):
+    if name in ("type", "paste_text", "click_points"):
         return describe(name, args)
     return f"{name} {json.dumps(args)}" if args else name
 
@@ -73,12 +73,14 @@ def main(argv: list[str] | None = None) -> int:
         provider = args.provider or detect_provider()
         model = args.model or default_model(provider)
         backend = detect()
+        # The terminal you type in. Noted now, before loading anything gives you time to switch windows.
+        home = backend.active_window() if sys.stdin.isatty() else None
     except RuntimeError as exc:
         print(f"squawl: {exc}", file=sys.stderr)
         return 1
 
     def run(presence: Presence) -> int:
-        return _run(args, provider, model, backend, presence)
+        return _run(args, provider, model, backend, presence, home)
 
     if not args.no_overlay:
         from . import overlay
@@ -89,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
     return run(Presence())
 
 
-def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
+def _run(args, provider: str, model: str, backend, presence: Presence, home: str | None = None) -> int:
     interactive = sys.stdin.isatty()
 
     def confirm(name: str, action_args: dict) -> bool | str:
@@ -99,7 +101,10 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
             return False
         if session.trust_task:
             return True
-        presence.state("asking", f"May I {name.replace('_', ' ')}?")
+        more = details(name, action_args)
+        presence.state("asking", f"May I {describe(name, action_args)}?" + (f"\n```\n{more}\n```" if more else ""))
+        for line in more.splitlines():
+            print(f"  | {line}")
         backend.save_focus()
         answer = input(f"{BOLD}Allow{RESET} {_describe(name, action_args)}? [Y/n/a/q] {DIM}(a = keep going){RESET} ").strip()
         if answer.lower() == "q":
@@ -113,6 +118,7 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
 
     computer = Computer(backend, confirm=None if args.auto else confirm, presence=presence)
     computer.gap = args.pace
+    computer.home = home
     if args.timings:
         computer.on_timing = lambda n, model_, you, action: print(
             f"{DIM}  {n}: model {model_:.1f} s, you {you:.1f} s, action {action:.1f} s{RESET}")
@@ -132,14 +138,14 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
         extra["approve_safety_check"] = approve
 
     def progress(text: str) -> None:
-        print(f"{DIM}… {text}{RESET}")
+        print(f"{DIM}… {visible(text)}{RESET}")
         presence.progress(text)
 
     try:
         agent = create_agent(
             provider, computer=computer, model=model, effort=args.effort, max_steps=args.max_steps, fast=args.fast,
             spoken=args.voice or args.speak,
-            on_text=lambda t: print(f"{BOLD}{name()}:{RESET} {t}"),
+            on_text=lambda t: print(f"{BOLD}{name()}:{RESET} {visible(t)}"),
             on_progress=progress,
             on_action=(lambda n, a: print(f"{DIM}→ {_describe(n, a)}{RESET}")) if args.auto else (lambda n, a: None),
             **extra,
@@ -164,12 +170,11 @@ def _run(args, provider: str, model: str, backend, presence: Presence) -> int:
             return 1
 
     session = Session(agent, computer, presence, speaker=speaker, listener=listener, judge=judge,
-                      log=lambda t: print(f"{DIM}{t}{RESET}"))
+                      log=lambda t: print(f"{DIM}{visible(t)}{RESET}"))
     if not args.task:
         # A chat runs tasks in the background, so you can type or talk while Squawl works.
         # Its questions are answered the same way, and you type in this window.
         chat = session
-        computer.home = backend.active_window()
         if not args.auto:
             computer.confirm = session.confirm
 

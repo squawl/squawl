@@ -1,7 +1,8 @@
 # Squawl art
 
-Squawl's mascot is **Squawl** itself: a simple shape with one big shiny anime eye. Every file is an SVG, free to use to
-write about, promote or build on Squawl (MIT, like the code). Scales to any size.
+Squawl's mascot is **Squawl** itself: a simple shape with one big shiny anime eye. Every file is an SVG, so it
+scales to any size. Use them to write about Squawl or show that something works with it. They aren't covered by the
+code's MIT license: [TRADEMARKS.md](../TRADEMARKS.md) says what's fine and what isn't.
 
 A simple shape with one big shiny anime eye, in three colors: blue `#2E9BFF`, black `#0B0C10`, silver `#E3E7EE`.
 Squawl changes shape to match the device it's using (blob, screen, phone, browser window, light bulb, speech bubble),

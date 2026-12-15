@@ -110,4 +110,11 @@ document.querySelectorAll("pre").forEach((pre) => {
   if (!choice) banner();
   const settings = document.getElementById("cookie-settings");
   if (settings) settings.addEventListener("click", banner);
+
+  // Buttons that copy a link, like the one under each blog post.
+  document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+    const note = b.closest(".share").querySelector("[role=status]");
+    try { await navigator.clipboard.writeText(b.dataset.copy); note.textContent = "Link copied"; }
+    catch (e) { note.textContent = b.dataset.copy; }
+  }));
 })();
