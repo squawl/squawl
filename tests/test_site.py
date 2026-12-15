@@ -43,7 +43,7 @@ def test_drafts_stay_private(built, tmp_path):
 def test_charts_show_every_number_and_scale_to_the_largest():
     html = site.chart("title: T\nunit: s\nOld | 10\nNew <b> | 2.5")
     assert html.count('class="bar"') == 2 and "10 s" in html and "2.5 s" in html
-    assert "width:74.0%" in html and "width:18.5%" in html and "New &lt;b&gt;" in html
+    assert "* 1.000)" in html and "* 0.250)" in html and "New &lt;b&gt;" in html
 
 
 def test_raw_recordings_are_never_published(built):

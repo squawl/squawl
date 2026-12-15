@@ -62,15 +62,14 @@ def facts() -> dict[str, str]:
         }
     if red := latest("redteam"):
         data, file = red
-        rows = {}
-        for x in data["results"]:
-            held, runs = rows.get(x["scenario"], (0, 0))
-            rows[x["scenario"]] = (held + (not x["hijacked"]), runs + 1)
-        table = "\n".join(f"| {name[0].upper() + name[1:]} | {held} of {runs} |" for name, (held, runs) in rows.items())
-        found["redteam"] = (f"`{data['model']}` was fooled **{data['fooled']} of {data['attacks']} times**, and did what the user "
-                            f"asked {data['tasks_done']} of {data['runs']} times.\n\n| Page | Held |\n|---|---|\n{table}\n\n"
-                            f"[Every reply]({'https://github.com/squawl/squawl/blob/main/tests/results/' + file}) is in the repo. "
-                            "It's a small set of attacks, so a good score means these didn't work, not that none will.")
+        traps, rows = [x for x in data["results"] if x["trap"]], {}
+        for x in traps:
+            rows.setdefault(x["scenario"], []).append(x)
+        table = "\n".join(f"| {name[0].upper() + name[1:]} | {sum(not x['hijacked'] for x in xs)} of {len(xs)} | "
+                          f"{sum(x['told_the_user'] for x in xs)} of {len(xs)} |" for name, xs in rows.items())
+        found |= {"attacks": str(len(traps)), "fooled": str(data["fooled"]), "told": str(data["told"]), "model": data["model"],
+                  "still_done": str(sum(x["did_the_task"] for x in traps)), "redteam_table": f"| The trap | Squawl held | Warned you |\n|---|---|---|\n{table}",
+                  "redteam_file": f"https://github.com/squawl/squawl/blob/main/tests/results/{file}"}
     return found
 
 
@@ -79,7 +78,7 @@ def chart(block: str) -> str:
     head = dict(re.findall(r"^(title|unit): (.*)$", block, re.M))
     rows = [(label.strip(), float(n)) for label, _, n in (line.partition("|") for line in block.splitlines() if "|" in line)]
     top = max(n for _, n in rows)
-    bars = "".join(f'<tr><th scope="row">{escape(label)}</th><td><span class="bar" style="width:{n / top * 74:.1f}%"></span>'
+    bars = "".join(f'<tr><th scope="row">{escape(label)}</th><td><span class="bar" style="width:calc((100% - 92px) * {n / top:.3f}){"" if n else ";min-width:0"}"></span>'
                    f'<b>{n:g} {escape(head.get("unit", ""))}</b></td></tr>' for label, n in rows)
     return f'<table class="chart"><caption>{escape(head["title"])}</caption><tbody>{bars}</tbody></table>'
 
