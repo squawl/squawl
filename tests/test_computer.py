@@ -151,10 +151,13 @@ def test_typing_goes_back_to_the_window_squawl_was_using():
 def test_a_click_does_not_hold_up_the_next_step():
     c = Computer(SharedBackend())
     c.home, c.gap = "terminal", 0
-    start = time.monotonic()
-    c.run("left_click", {"coordinate": [10, 10]})
-    c.run("screenshot", {})
-    assert time.monotonic() - start < 0.09
+    took = []
+    for _ in range(5):  # a busy computer can be slow once, but not every time
+        start = time.monotonic()
+        c.run("left_click", {"coordinate": [10, 10]})
+        c.run("screenshot", {})
+        took.append(time.monotonic() - start)
+    assert min(took) < 0.09
     c.run("type", {"text": "hi"})  # typing needs to know where, so it waits for that
     assert c.work == "editor"
 

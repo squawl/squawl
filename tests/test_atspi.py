@@ -76,6 +76,18 @@ def form(monkeypatch):
     bus.wait(5)
 
 
+def why(backend):
+    """Squawl carries on without an app's list, whatever is wrong with it. A test should say what it was."""
+    from squawl.backends.atspi import A, Atspi
+
+    try:
+        reader = backend._atspi or Atspi()
+        app = reader._app(int(subprocess.run(["xdotool", "getwindowpid", backend.active_window()], capture_output=True, text=True).stdout))
+        return [(item[-4:], item[0]) for item in reader.ask(app, "/org/a11y/atspi/cache", A + "Cache", "GetItems")[0]]
+    except Exception as exc:
+        return repr(exc)
+
+
 def test_a_real_form_by_name(form):
     computer, app = form
 
@@ -88,8 +100,12 @@ def test_a_real_form_by_name(form):
     assert not computer.run("click_element", {"name": "Full name"}).is_error
     computer.run("type", {"text": "Maya"})
     assert not computer.run("click_element", {"name": "I'd like lunch"}).is_error
-    time.sleep(0.5)
-    assert '"Full name" (Maya)' in said() and '"I\'d like lunch" (on)' in said()
+    for _ in range(30):  # a slow computer needs a moment
+        if '"Full name" (Maya)' in (text := said()) and '"I\'d like lunch" (on)' in text:
+            break
+        time.sleep(0.1)
+    else:
+        pytest.fail(f"{text}\n{why(computer.backend)}")
     button = computer._find("Sign up now")
     assert computer.backend.unchanged(button) and not computer.backend.unchanged(button._replace(name="Something else"))
     computer.run("click_element", {"name": "Sign up now"})
