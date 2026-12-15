@@ -17,7 +17,7 @@ import openai
 
 from ..computer import Computer, Stopped
 from ..voice.say import split
-from .common import DEFAULT_MODELS, TOOL_NAMES, TOOLS, count, system_prompt
+from .common import DEFAULT_EFFORT, DEFAULT_MODELS, TOOL_NAMES, TOOLS, count, system_prompt
 
 DEFAULT_MODEL = DEFAULT_MODELS["openai"]
 
@@ -105,7 +105,7 @@ def translate(action: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
 class OpenAIAgent:
     computer: Computer
     model: str = DEFAULT_MODEL
-    effort: str = "high"
+    effort: str = DEFAULT_EFFORT["openai"]
     max_steps: int = 60
     fast: bool = False  # not used by OpenAI; accepted so the CLI can treat providers alike
     usage: Counter = field(default_factory=Counter)  # tokens so far, for --timings

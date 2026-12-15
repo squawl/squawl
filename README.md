@@ -49,7 +49,7 @@ You can keep typing or talking while it works. New requests wait their turn, and
 | `--sounds` | `bubbles`, `droid`, `murmur` and more, or `off`. Hear them with `--sound-test` |
 | `--provider` | `anthropic` or `openai` (default: whichever key is set) |
 | `--model` | Default `claude-opus-5-5` or `gpt-6.2-sol` |
-| `--effort` | `low` to `max` (default `high`) |
+| `--effort` | `low` to `max`. Default `low` for Claude and `high` for OpenAI. Try `high` if a hard task goes wrong |
 | `--pace` | `calm`, `normal`, `fast`, or the most clicks per second, like `20` |
 | `--timings` | Show how long the model, you and each action took |
 | `--fast` | Claude fast mode, quicker at twice the price |

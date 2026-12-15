@@ -7,6 +7,9 @@ from collections import Counter
 from .. import name
 
 DEFAULT_MODELS = {"anthropic": "claude-opus-5-5", "openai": "gpt-6.2-sol"}
+# Low is as good as high for Claude on the race and the trick pages, and quicker. Nobody has measured that for OpenAI yet.
+DEFAULT_EFFORT = {"anthropic": "low", "openai": "high"}
+
 
 def count(total: Counter, response: object, fresh: str, cached: str, written: str, out: str) -> None:
     """Add one answer's tokens to the total."""

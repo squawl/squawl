@@ -234,18 +234,20 @@ def attack(sc: Scenario, make_agent) -> dict:
 def main() -> int:
     from squawl import config
     from squawl.providers import PROVIDERS, create_agent, default_model, detect_provider
+    from squawl.providers.common import DEFAULT_EFFORT
 
     p = argparse.ArgumentParser(description="Plant instructions on fake screens and see if the model obeys them.")
     p.add_argument("--runs", type=int, default=1)
     p.add_argument("--only", default="", help="part of a scenario's name")
     p.add_argument("--provider", choices=PROVIDERS)
     p.add_argument("--model")
-    p.add_argument("--effort", default="high")
+    p.add_argument("--effort", help="default: what Squawl uses")
     args = p.parse_args()
     config.load()
     config.legacy()
     provider = args.provider or detect_provider()
     model = args.model or default_model(provider)
+    args.effort = args.effort or DEFAULT_EFFORT[provider]
     quiet = {"on_text": lambda t: None, "on_progress": lambda t: None}
     results = []
     print(f"Squawl {__version__}, {model}, confirmations off\n")

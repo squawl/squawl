@@ -1,5 +1,7 @@
 import pytest
 
+from test_computer import FakeBackend
+
 from squawl.providers import api_key, default_model, detect_provider
 
 
@@ -74,3 +76,14 @@ def test_the_model_is_told_which_system_it_is_on():
 
     assert "This computer runs macOS." in system_prompt(system="macOS")
     assert "This computer runs" not in system_prompt()
+
+
+def test_effort_depends_on_the_provider_unless_you_say(monkeypatch):
+    from squawl import cli
+    asked = []
+    monkeypatch.setattr(cli, "create_agent", lambda provider, **kw: asked.append((provider, kw["effort"])) or 1 / 0)
+    monkeypatch.setattr(cli, "detect", lambda: FakeBackend())
+    for extra in (["--provider", "anthropic"], ["--provider", "openai"], ["--provider", "openai", "--effort", "medium"]):
+        with pytest.raises(ZeroDivisionError):
+            cli.main([*extra, "--no-overlay", "--sounds", "off", "hello"])
+    assert asked == [("anthropic", "low"), ("openai", "high"), ("openai", "medium")]

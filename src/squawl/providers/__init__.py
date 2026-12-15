@@ -75,7 +75,6 @@ def default_model(provider: str) -> str:
     return DEFAULT_MODELS[provider]
 
 
-
 JUDGE_PROMPT = """You decide whether something a microphone picked up was said to a voice assistant named {name}.
 
 Recent conversation:

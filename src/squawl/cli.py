@@ -20,6 +20,7 @@ from .computer import Computer
 from .phrases import parse_answer
 from .presence import Presence
 from .providers import PROVIDERS, create_agent, create_judge, default_model, detect_provider
+from .providers.common import DEFAULT_EFFORT
 from .session import Session, describe, details, visible
 from .voice.addressed import strip_name
 
@@ -53,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--auto", action="store_true", help="don't ask before each action (use with care)")
     parser.add_argument("--provider", choices=PROVIDERS, help="which AI to use (default: $SQUAWL_PROVIDER, else whichever key is set)")
     parser.add_argument("--model", help="model name (default: $SQUAWL_MODEL, else depends on the provider)")
-    parser.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
+    parser.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], help="how hard the model thinks (default: low for Claude, high for OpenAI)")
     parser.add_argument("--fast", action="store_true", help="Claude fast mode: quicker replies, costs 2x (good for demos)")
     parser.add_argument("--pace", help="how fast Squawl works: calm, normal, fast, or the most clicks per second, e.g. 20 "
                                        "(default: $SQUAWL_PACE, else normal)")
@@ -172,7 +173,7 @@ def _run(args, provider: str, model: str, backend, presence: Presence, home: str
 
     try:
         agent = create_agent(
-            provider, computer=computer, model=model, effort=args.effort, max_steps=args.max_steps, fast=args.fast,
+            provider, computer=computer, model=model, effort=args.effort or DEFAULT_EFFORT[provider], max_steps=args.max_steps, fast=args.fast,
             spoken=args.voice or args.speak,
             on_text=lambda t: print(f"{BOLD}{name()}:{RESET} {visible(t)}"),
             on_progress=progress,
