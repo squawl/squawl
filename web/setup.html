@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Set up Squawl: keys and settings</title>
-<meta name="description" content="Add a Claude or OpenAI key to Squawl, check it works, and see every setting it reads.">
+<meta name="description" content="Add an Anthropic or OpenAI key to Squawl, check it works, and see every setting it reads.">
 <link rel="canonical" href="https://squawl.ai/setup.html">
 <meta property="og:title" content="Set up Squawl">
 <meta property="og:description" content="Add a key, check it works, and see every setting.">
@@ -63,12 +63,12 @@
 
 <main>
   <h1>Set up Squawl</h1>
-  <p class="lead">Squawl thinks with Claude or OpenAI. You need one key.</p>
+  <p class="lead">Squawl runs on Anthropic or OpenAI models. You need one key.</p>
 
   <section>
     <h2><span class="n">1</span>Get a key</h2>
     <div class="tabs" role="tablist" data-group="key">
-      <button role="tab" aria-selected="true" data-tab="key-claude">Claude</button>
+      <button role="tab" aria-selected="true" data-tab="key-claude">Anthropic</button>
       <button role="tab" aria-selected="false" data-tab="key-openai">OpenAI</button>
     </div>
     <div id="key-claude" role="tabpanel">
@@ -135,7 +135,7 @@ chmod 600 ~/.config/squawl/env</code></pre>
     <p>Set these in your shell or in <code>~/.config/squawl/env</code>. All are optional except one key.</p>
     <table>
       <tr><th>Variable</th><th>What it does</th></tr>
-      <tr><td><code>SQUAWL_ANTHROPIC_API_KEY</code></td><td>Claude key. Not needed after <code>ant auth login</code>.</td></tr>
+      <tr><td><code>SQUAWL_ANTHROPIC_API_KEY</code></td><td>Anthropic key. Not needed after <code>ant auth login</code>.</td></tr>
       <tr><td><code>SQUAWL_OPENAI_API_KEY</code></td><td>OpenAI key.</td></tr>
       <tr><td><code>SQUAWL_PROVIDER</code></td><td><code>anthropic</code> or <code>openai</code>. Anthropic wins if both keys are set.</td></tr>
       <tr><td><code>SQUAWL_MODEL</code></td><td>Model to use instead of the default.</td></tr>

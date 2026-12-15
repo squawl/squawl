@@ -24,7 +24,7 @@ pipx install "squawl[all]"
 
 `[all]` adds the on-screen mascot (`overlay`) and voice (`voice`). Plain `squawl` is terminal only. `pip install` works too, inside a virtual environment. The first voice run downloads about 200 MB of models to `~/.local/share/squawl`.
 
-Add a Claude or OpenAI key:
+Add an Anthropic or OpenAI key:
 
 ```sh
 export SQUAWL_ANTHROPIC_API_KEY=sk-ant-...   # or SQUAWL_OPENAI_API_KEY
@@ -135,7 +135,9 @@ Logos, poses and avatars live in [`art/`](art/README.md). SVG, three colors, fre
 
 ## Contributing
 
-Issues and pull requests welcome, new backends especially. To work from source:
+Issues and pull requests welcome, new backends especially. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Sign off your commits with `git commit -s` ([DCO](DCO)).
+
+To work from source:
 
 ```sh
 git clone https://github.com/squawl/squawl.git
