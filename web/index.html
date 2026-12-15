@@ -358,7 +358,7 @@ mascot.addEventListener("click", () => {
   show("happy"); say(lines[li++ % lines.length]);
   setTimeout(() => { mascot.classList.remove("hop"); show("open"); }, 900);
 });
-setTimeout(() => say("Hi! 👋", 2200), 900);
+setTimeout(() => say("Hi!", 2200), 900);
 document.querySelectorAll(".ctas .btn, nav .btn").forEach((b) => {
   b.addEventListener("pointerenter", () => show("happy"));
   b.addEventListener("pointerleave", () => show("open"));
