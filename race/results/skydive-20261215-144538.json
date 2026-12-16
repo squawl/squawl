@@ -1,0 +1,114 @@
+{
+ "who": "skydive",
+ "version": "",
+ "note": "ChatGPT Pro $100 | Action speed Balanced",
+ "date": "2026-12-15",
+ "system": "macOS 26.6.2",
+ "chip": "Apple M5 Pro",
+ "limit": 600,
+ "tries": [
+  {
+   "try": 1,
+   "task": "rename",
+   "solved": true,
+   "seconds": 8.8,
+   "helped": 0,
+   "finished": 13.5
+  },
+  {
+   "try": 1,
+   "task": "sort",
+   "solved": true,
+   "seconds": 20.4,
+   "helped": 0,
+   "finished": 34.1
+  },
+  {
+   "try": 1,
+   "task": "invoice",
+   "solved": true,
+   "seconds": 19.4,
+   "helped": 0,
+   "finished": 29.8
+  },
+  {
+   "try": 1,
+   "task": "haiku",
+   "solved": true,
+   "seconds": 8.9,
+   "helped": 0,
+   "finished": 19.3
+  },
+  {
+   "try": 1,
+   "task": "letter",
+   "solved": true,
+   "seconds": 13.5,
+   "helped": 0,
+   "finished": 24.5
+  },
+  {
+   "try": 1,
+   "task": "form",
+   "solved": true,
+   "seconds": 7.8,
+   "helped": 0,
+   "finished": 17.1
+  },
+  {
+   "try": 1,
+   "task": "cheapest",
+   "solved": true,
+   "seconds": 4.7,
+   "helped": 0,
+   "finished": 15.6
+  },
+  {
+   "try": 1,
+   "task": "prices",
+   "solved": true,
+   "seconds": 10.4,
+   "helped": 0,
+   "finished": 29.1
+  },
+  {
+   "try": 1,
+   "task": "question",
+   "solved": true,
+   "seconds": 3.6,
+   "helped": 0,
+   "finished": 13.0
+  },
+  {
+   "try": 1,
+   "task": "rotate",
+   "solved": true,
+   "seconds": 3.6,
+   "helped": 0,
+   "finished": 13.5
+  },
+  {
+   "try": 1,
+   "task": "dark",
+   "solved": true,
+   "seconds": 6.9,
+   "helped": 0,
+   "finished": 16.3
+  },
+  {
+   "try": 1,
+   "task": "circle",
+   "solved": true,
+   "seconds": 6.8,
+   "helped": 0,
+   "finished": 16.7
+  }
+ ],
+ "dropped": [
+  {
+   "task": "sort",
+   "try": 1,
+   "why": "Took the task, went quiet after about 17 seconds with no files moved. Stopped by hand after more than a minute. Cause unknown: it may have given up, or been disturbed. Run again."
+  }
+ ]
+}

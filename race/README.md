@@ -45,6 +45,7 @@ python race/run.py skydive                   # shows you the text to hand over, 
 python race/run.py skydive --hand-over       # fills in Skydive's text box. You press Return
 python race/run.py squawl --longer           # the four longer ones
 python race/run.py squawl --fastest          # the second run. For Skydive, set its Action speed first
+python race/compare.py race/results/<files>  # puts the results side by side
 ```
 
 Close your own windows first, terminals too. An agent may use a terminal, but has to open it itself. These agents send what's on the screen to the company that runs them. Only the `Race`

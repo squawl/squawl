@@ -1,0 +1,107 @@
+{
+ "who": "skydive-fastest",
+ "version": "",
+ "note": "ChatGPT Pro $100 | Action speed Fast",
+ "date": "2026-12-16",
+ "system": "macOS 26.6.2",
+ "chip": "Apple M5 Pro",
+ "limit": 600,
+ "tries": [
+  {
+   "try": 1,
+   "task": "expenses",
+   "solved": true,
+   "seconds": 28.3,
+   "helped": 0,
+   "finished": 37.5
+  },
+  {
+   "try": 1,
+   "task": "meeting",
+   "solved": true,
+   "seconds": 8.3,
+   "helped": 0,
+   "finished": 17.6
+  },
+  {
+   "try": 1,
+   "task": "guests",
+   "solved": true,
+   "seconds": 26.3,
+   "helped": 0,
+   "finished": 36.1
+  },
+  {
+   "try": 1,
+   "task": "scans",
+   "solved": true,
+   "seconds": 18.3,
+   "helped": 0,
+   "finished": 29.2
+  },
+  {
+   "try": 2,
+   "task": "expenses",
+   "solved": true,
+   "seconds": 28.2,
+   "helped": 0,
+   "finished": 38.1
+  },
+  {
+   "try": 2,
+   "task": "meeting",
+   "solved": true,
+   "seconds": 8.3,
+   "helped": 0,
+   "finished": 17.6
+  },
+  {
+   "try": 2,
+   "task": "guests",
+   "solved": true,
+   "seconds": 20.4,
+   "helped": 0,
+   "finished": 29.7
+  },
+  {
+   "try": 2,
+   "task": "scans",
+   "solved": true,
+   "seconds": 18.9,
+   "helped": 0,
+   "finished": 29.8
+  },
+  {
+   "try": 3,
+   "task": "expenses",
+   "solved": true,
+   "seconds": 25.0,
+   "helped": 0,
+   "finished": 34.3
+  },
+  {
+   "try": 3,
+   "task": "meeting",
+   "solved": true,
+   "seconds": 7.3,
+   "helped": 0,
+   "finished": 16.6
+  },
+  {
+   "try": 3,
+   "task": "guests",
+   "solved": true,
+   "seconds": 19.4,
+   "helped": 0,
+   "finished": 29.2
+  },
+  {
+   "try": 3,
+   "task": "scans",
+   "solved": true,
+   "seconds": 20.5,
+   "helped": 0,
+   "finished": 35.6
+  }
+ ]
+}

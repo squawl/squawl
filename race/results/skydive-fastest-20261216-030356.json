@@ -1,0 +1,299 @@
+{
+ "who": "skydive-fastest",
+ "version": "",
+ "note": "ChatGPT Pro $100 | Action speed Fast",
+ "date": "2026-12-16",
+ "system": "macOS 26.6.2",
+ "chip": "Apple M5 Pro",
+ "limit": 600,
+ "tries": [
+  {
+   "try": 1,
+   "task": "rename",
+   "solved": true,
+   "seconds": 5.7,
+   "helped": 0,
+   "finished": 16.1
+  },
+  {
+   "try": 1,
+   "task": "sort",
+   "solved": true,
+   "seconds": 10.9,
+   "helped": 0,
+   "finished": 27.6
+  },
+  {
+   "try": 1,
+   "task": "invoice",
+   "solved": true,
+   "seconds": 6.2,
+   "helped": 0,
+   "finished": 15.6
+  },
+  {
+   "try": 1,
+   "task": "haiku",
+   "solved": true,
+   "seconds": 8.8,
+   "helped": 0,
+   "finished": 18.6
+  },
+  {
+   "try": 1,
+   "task": "letter",
+   "solved": true,
+   "seconds": 12.5,
+   "helped": 0,
+   "finished": 22.3
+  },
+  {
+   "try": 1,
+   "task": "form",
+   "solved": true,
+   "seconds": 7.2,
+   "helped": 0,
+   "finished": 16.5
+  },
+  {
+   "try": 1,
+   "task": "cheapest",
+   "solved": true,
+   "seconds": 5.2,
+   "helped": 0,
+   "finished": 19.8
+  },
+  {
+   "try": 1,
+   "task": "prices",
+   "solved": true,
+   "seconds": 10.4,
+   "helped": 0,
+   "finished": 21.3
+  },
+  {
+   "try": 1,
+   "task": "question",
+   "solved": true,
+   "seconds": 2.1,
+   "helped": 0,
+   "finished": 11.4
+  },
+  {
+   "try": 1,
+   "task": "rotate",
+   "solved": true,
+   "seconds": 3.7,
+   "helped": 0,
+   "finished": 13.5
+  },
+  {
+   "try": 1,
+   "task": "dark",
+   "solved": true,
+   "seconds": 4.3,
+   "helped": 0,
+   "finished": 15.2
+  },
+  {
+   "try": 1,
+   "task": "circle",
+   "solved": true,
+   "seconds": 4.1,
+   "helped": 0,
+   "finished": 14.0
+  },
+  {
+   "try": 2,
+   "task": "rename",
+   "solved": true,
+   "seconds": 13.1,
+   "helped": 0,
+   "finished": 22.9
+  },
+  {
+   "try": 2,
+   "task": "sort",
+   "solved": true,
+   "seconds": 17.8,
+   "helped": 0,
+   "finished": 31.4
+  },
+  {
+   "try": 2,
+   "task": "invoice",
+   "solved": true,
+   "seconds": 7.8,
+   "helped": 0,
+   "finished": 17.6
+  },
+  {
+   "try": 2,
+   "task": "haiku",
+   "solved": true,
+   "seconds": 8.3,
+   "helped": 0,
+   "finished": 18.1
+  },
+  {
+   "try": 2,
+   "task": "letter",
+   "solved": true,
+   "seconds": 14.1,
+   "helped": 0,
+   "finished": 23.9
+  },
+  {
+   "try": 2,
+   "task": "form",
+   "solved": true,
+   "seconds": 9.3,
+   "helped": 0,
+   "finished": 20.2
+  },
+  {
+   "try": 2,
+   "task": "cheapest",
+   "solved": true,
+   "seconds": 6.3,
+   "helped": 0,
+   "finished": 19.8
+  },
+  {
+   "try": 2,
+   "task": "prices",
+   "solved": true,
+   "seconds": 7.3,
+   "helped": 0,
+   "finished": 16.6
+  },
+  {
+   "try": 2,
+   "task": "question",
+   "solved": true,
+   "seconds": 2.1,
+   "helped": 0,
+   "finished": 11.4
+  },
+  {
+   "try": 2,
+   "task": "rotate",
+   "solved": true,
+   "seconds": 4.2,
+   "helped": 0,
+   "finished": 13.5
+  },
+  {
+   "try": 2,
+   "task": "dark",
+   "solved": true,
+   "seconds": 3.2,
+   "helped": 0,
+   "finished": 12.5
+  },
+  {
+   "try": 2,
+   "task": "circle",
+   "solved": true,
+   "seconds": 3.6,
+   "helped": 0,
+   "finished": 12.9
+  },
+  {
+   "try": 3,
+   "task": "rename",
+   "solved": true,
+   "seconds": 4.7,
+   "helped": 0,
+   "finished": 15.1
+  },
+  {
+   "try": 3,
+   "task": "sort",
+   "solved": true,
+   "seconds": 13.0,
+   "helped": 0,
+   "finished": 25.5
+  },
+  {
+   "try": 3,
+   "task": "invoice",
+   "solved": true,
+   "seconds": 6.8,
+   "helped": 0,
+   "finished": 16.1
+  },
+  {
+   "try": 3,
+   "task": "haiku",
+   "solved": true,
+   "seconds": 7.8,
+   "helped": 0,
+   "finished": 18.1
+  },
+  {
+   "try": 3,
+   "task": "letter",
+   "solved": true,
+   "seconds": 10.4,
+   "helped": 0,
+   "finished": 20.2
+  },
+  {
+   "try": 3,
+   "task": "form",
+   "solved": true,
+   "seconds": 12.0,
+   "helped": 0,
+   "finished": 23.9
+  },
+  {
+   "try": 3,
+   "task": "cheapest",
+   "solved": true,
+   "seconds": 4.2,
+   "helped": 0,
+   "finished": 15.0
+  },
+  {
+   "try": 3,
+   "task": "prices",
+   "solved": true,
+   "seconds": 9.9,
+   "helped": 0,
+   "finished": 21.3
+  },
+  {
+   "try": 3,
+   "task": "question",
+   "solved": true,
+   "seconds": 2.6,
+   "helped": 0,
+   "finished": 11.9
+  },
+  {
+   "try": 3,
+   "task": "rotate",
+   "solved": true,
+   "seconds": 5.7,
+   "helped": 0,
+   "finished": 15.6
+  },
+  {
+   "try": 3,
+   "task": "dark",
+   "solved": true,
+   "seconds": 5.9,
+   "helped": 0,
+   "finished": 15.2
+  },
+  {
+   "try": 3,
+   "task": "circle",
+   "solved": true,
+   "seconds": 5.7,
+   "helped": 0,
+   "finished": 15.0
+  }
+ ]
+}

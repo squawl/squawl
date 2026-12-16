@@ -14,6 +14,7 @@ import pytest
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "race"))
+import compare  # noqa: E402
 import run as race  # noqa: E402
 from tasks import CLAIM, GUESTS, LETTER, LONGER, PHOTOS, SCANS, SORTED, TASKS, UPDATED, text_of  # noqa: E402
 
@@ -208,3 +209,17 @@ def test_the_three_calendars_leave_one_hour_free():
     free = lambda people: [(hour, day) for hour in range(8) for day in range(5) if not any(w[hour][day] for w in people)]  # noqa: E731
     assert len(weeks) == 3 and free(weeks) == [(5, 3)]  # Thursday, 14:00
     assert all(len(free([w for w in weeks if w is not one])) > 1 for one in weeks)  # all three calendars matter
+
+
+def test_compares_agents_and_keeps_misses(tmp_path, capsys):
+    def results(name, who, *tries):
+        (tmp_path / name).write_text(json.dumps({"who": who, "tries": [{"task": t, "solved": s is not None, "seconds": s} for t, s in tries]}))
+        return tmp_path / name
+
+    files = [results("a", "one", ("x", 3.0), ("x", None), ("y", 5.0)), results("b", "one", ("x", 9.0)), results("c", "two", ("x", 4.0), ("y", None))]
+    assert compare.tries(files) == {"one": {"x": [3.0, None, 9.0], "y": [5.0]}, "two": {"x": [4.0], "y": [None]}}
+    assert compare.middle([3.0, None, 9.0]) == 6.0 and compare.middle([None]) is None
+    compare.main(files)
+    said = capsys.readouterr().out
+    assert "one: solved 3 of 4, middle times add up to 6.0 s" in said  # only tasks both have solved
+    assert "two: solved 1 of 2, middle times add up to 4.0 s" in said and "3.0, miss, 9.0" in said
