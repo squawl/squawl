@@ -26,6 +26,13 @@ article thead th { font-weight: 700; }
 .chart td { border-left: 1px solid var(--muted); }
 .chart .bar { display: inline-block; vertical-align: middle; height: 22px; min-width: 3px; background: var(--blue); border-radius: 0 4px 4px 0; }
 .chart b { margin-left: 10px; font-variant-numeric: tabular-nums; }
+/* Two to compare: Squawl is blue, the other one gray. */
+.pair .bar { height: 14px; } .pair div { line-height: 20px; } .pair b { font-size: 14px; }
+.pair tbody th { vertical-align: middle; }
+.pair div + div .bar, .key span + span::before { background: var(--muted); }
+.key { font-weight: 400; font-size: 15px; color: var(--muted); margin-top: 4px; }
+.key span { margin-right: 18px; } .key span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 7px; background: var(--blue); }
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .posts { list-style: none; padding: 0; margin: 28px 0 0; }
 .art { display: block; width: 100%; height: auto; border-radius: var(--radius); margin: 0 0 26px; }
 .posts a { display: grid; grid-template-columns: 240px 1fr; gap: 26px; align-items: center; padding: 24px 0; border-top: 1px solid var(--line); text-decoration: none; }

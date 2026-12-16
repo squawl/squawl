@@ -50,11 +50,10 @@ need a handful of clicks, not thousands. It matters when you ask for a grid of 2
 ## What about Skydive?
 
 OpenAI says [Skydive](https://openai.com/index/meet-skydive/) takes about 2 minutes per task on a test called
-OSWorld 2.1. We haven't run that test yet, so we have no number to put next to theirs. The clicks above aren't a
-fair comparison either: they leave out the thinking.
+OSWorld 2.1. We haven't run that test yet, so we have no number to put next to theirs.
 
-When we've run it, the result goes here, whoever wins. Until then, [this page](/compare.html) covers the differences
-we can check.
+We did race the two on sixteen everyday tasks of our own. [On speed it was a tie](/blog/squawl-races-skydive/).
+[This page](/compare.html) covers the other differences.
 
 ## Try it yourself
 

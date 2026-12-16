@@ -8,8 +8,9 @@
 A post is a Markdown file named date-title.md that starts with title, date, by and summary lines.
 "by" is the GitHub name of whoever wrote it, or several with commas. Optional: "updated: 2027-01-31"
 after a real change, and "draft: yes".
-Two extra blocks: ```chart (a title and unit, then "label | number" lines) and
-```video (file | poster | what it shows | words on the cover). {words} in braces are filled in from tests/results/,
+Two extra blocks: ```chart (a title and unit, then "label | number" lines. With "series: Squawl, Skydive" it's
+"label | number | number") and
+```video (file | poster | what it shows | words on the cover). {words} in braces are filled in from tests/results/ and race/results/,
 so a number in a post always comes from a recorded run. Every post gets its own drawing (art.py).
 Link previews need it as a PNG, which rsvg-convert makes (sudo apt install librsvg2-bin).
 """
@@ -31,11 +32,16 @@ from urllib.parse import quote
 import markdown
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(1, str(Path(__file__).parents[1] / "race"))
 from art import drawing, share_card  # noqa: E402
+from compare import middle, show, tries  # noqa: E402
 
 HERE = Path(__file__).parent
 ROOT = HERE.parent
 SITE = "https://squawl.ai"
+# The race post is about these runs, so later ones don't change it.
+RACE = {"twelve": ("squawl-fastest-20261216-002357", "skydive-fastest-20261216-030356"),
+        "longer": ("squawl-fastest-20261216-003556", "skydive-fastest-20261216-032422")}
 
 
 def latest(kind: str) -> tuple[dict, str] | None:
@@ -74,17 +80,40 @@ def facts() -> dict[str, str]:
                   "attacks": str(len(traps)), "fooled": str(data["fooled"]), "told": str(data["told"]), "model": data["model"],
                   "still_done": str(sum(x["did_the_task"] for x in traps)), "redteam_table": f"| The trap | Squawl held | Warned you |\n|---|---|---|\n{table}",
                   "redteam_file": f"https://github.com/squawl/squawl/blob/main/tests/results/{file}"}
+    files = {part: [ROOT / "race" / "results" / f"{name}.json" for name in names] for part, names in RACE.items()}
+    if all(f.exists() for fs in files.values() for f in fs):
+        sums: dict[str, float] = {}
+        for part, fs in files.items():
+            for who, tasks in tries(fs).items():
+                who = who.removesuffix("-fastest")
+                for task, times in tasks.items():
+                    found |= {f"{task}_{who}": f"{middle(times):g}", f"{task}_{who}_tries": show(times)}
+                total = sum(middle(times) for times in tasks.values())
+                sums[who] = sums.get(who, 0) + total
+                found |= {f"{part}_{who}": f"{total:.1f}", f"{part}_{who}_solved": f"{sum(t is not None for ts in tasks.values() for t in ts)} of {sum(map(len, tasks.values()))}"}
+        runs = [json.loads(f.read_text()) for fs in files.values() for f in fs]
+        found |= {f"all_{who}": f"{total:.1f}" for who, total in sums.items()}
+        found["race_cost"] = f"{sum(t.get('dollars', 0) for run in runs for t in run['tries']):.2f}"
     return found
 
 
 def chart(block: str) -> str:
     """Horizontal bars as a real table: every bar shows its number, and screen readers get the data."""
-    head = dict(re.findall(r"^(title|unit): (.*)$", block, re.M))
-    rows = [(label.strip(), float(n)) for label, _, n in (line.partition("|") for line in block.splitlines() if "|" in line)]
-    top = max(n for _, n in rows)
-    bars = "".join(f'<tr><th scope="row">{escape(label)}</th><td><span class="bar" style="width:calc((100% - 92px) * {n / top:.3f}){"" if n else ";min-width:0"}"></span>'
-                   f'<b>{n:g} {escape(head.get("unit", ""))}</b></td></tr>' for label, n in rows)
-    return f'<table class="chart"><caption>{escape(head["title"])}</caption><tbody>{bars}</tbody></table>'
+    head = dict(re.findall(r"^(title|unit|series): (.*)$", block, re.M))
+    series = [s.strip() for s in head.get("series", "").split(",")]
+    rows = [(label.strip(), [float(n) for n in ns]) for label, *ns in (line.split("|") for line in block.splitlines() if "|" in line)]
+    top = max(n for _, ns in rows for n in ns)
+
+    def bar(name: str, n: float) -> str:
+        said = f'<span class="said">{escape(name)} </span>' if name else ""
+        return (f'<div>{said}<span class="bar" style="width:calc((100% - 92px) * {n / top:.3f}){"" if n else ";min-width:0"}"></span>'
+                f'<b>{n:{".1f" if name else "g"}} {escape(head.get("unit", ""))}</b></div>')
+
+    bars = "".join(f'<tr><th scope="row">{escape(label)}</th><td>{"".join(map(bar, series, ns))}</td></tr>' for label, ns in rows)
+    names = "".join(f"<span>{escape(s)}</span>" for s in series if s)
+    key = f'<div class="key" aria-hidden="true">{names}</div>' if names else ""
+    return (f'<table class="chart{" pair" if key else ""}"><caption>{escape(head["title"])}{key}</caption>'
+            f"<tbody>{bars}</tbody></table>")
 
 
 def video(block: str) -> str:
@@ -237,7 +266,7 @@ def build(out: Path, drafts: bool = False) -> list[dict]:
     posts = [p for p in (read(f, known) for f in sorted(HERE.glob("2*.md"), reverse=True)) if drafts or p.get("draft") != "yes"]
     for p in posts:
         if p["missing"] and not drafts:
-            raise SystemExit(f"{p['slug']}: no recorded results for {', '.join(p['missing'])}. Run tests/bench.py or tests/redteam.py.")
+            raise SystemExit(f"{p['slug']}: no recorded results for {', '.join(p['missing'])}. Run tests/bench.py, tests/redteam.py or race/run.py.")
         folder = out / "blog" / p["slug"]
         folder.mkdir(parents=True)
         mark = ' <span class="draft">Draft</span>' if p.get("draft") == "yes" else ""

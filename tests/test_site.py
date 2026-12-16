@@ -46,6 +46,12 @@ def test_charts_show_every_number_and_scale_to_the_largest():
     assert "* 1.000)" in html and "* 0.250)" in html and "New &lt;b&gt;" in html
 
 
+def test_a_chart_can_compare_two():
+    html = site.chart("title: T\nunit: s\nseries: Squawl, Other\nTask | 4 | 8.5")
+    assert html.count('class="bar"') == 2 and "4.0 s" in html and "8.5 s" in html and "* 0.471)" in html
+    assert '<span class="said">Squawl </span>' in html and '<span class="said">Other </span>' in html
+
+
 def test_raw_recordings_are_never_published(built):
     assert not list(built[0].rglob("*.mkv"))
 
