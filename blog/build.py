@@ -7,7 +7,7 @@
 
 A post is a Markdown file named date-title.md that starts with title, date, by and summary lines.
 "by" is the GitHub name of whoever wrote it, or several with commas. Optional: "updated: 2027-01-31"
-after a real change, and "draft: yes".
+after a real change, "draft: yes", and "art: any words" for another drawing.
 Two extra blocks: ```chart (a title and unit, then "label | number" lines. With "series: Squawl, Skydive" it's
 "label | number | number") and
 ```video (file | poster | what it shows | words on the cover). {words} in braces are filled in from tests/results/ and race/results/,
@@ -33,7 +33,7 @@ import markdown
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(1, str(Path(__file__).parents[1] / "race"))
-from art import drawing, share_card  # noqa: E402
+from art import drawing, look, share_card  # noqa: E402
 from compare import middle, show, tries  # noqa: E402
 
 HERE = Path(__file__).parent
@@ -264,17 +264,20 @@ def build(out: Path, drafts: bool = False) -> list[dict]:
     (out / ".nojekyll").touch()
     known = facts()
     posts = [p for p in (read(f, known) for f in sorted(HERE.glob("2*.md"), reverse=True)) if drafts or p.get("draft") != "yes"]
-    for p in posts:
+    for i, p in enumerate(posts):
+        p.setdefault("art", p["slug"])
+        if twin := next((q for q in posts[max(0, i - 6):i] if look(q["art"]) == look(p["art"])), None):
+            raise SystemExit(f"{twin['slug']} and {p['slug']} get nearly the same drawing. Give the newer one a line like \"art: some other words\".")
         if p["missing"] and not drafts:
             raise SystemExit(f"{p['slug']}: no recorded results for {', '.join(p['missing'])}. Run tests/bench.py, tests/redteam.py or race/run.py.")
         folder = out / "blog" / p["slug"]
         folder.mkdir(parents=True)
         mark = ' <span class="draft">Draft</span>' if p.get("draft") == "yes" else ""
         body = f'<article>\n<p class="when"><a href="/blog/">Blog</a> {day(p)} <span>by {authors(p)}</span>{mark}</p>\n<img class="art" src="/blog/{p["slug"]}/art.svg" alt="" width="1200" height="630">\n<h1>{escape(p["title"])}</h1>\n{p["html"]}\n{share(p)}\n</article>'
-        (folder / "art.svg").write_text(drawing(p["slug"]), encoding="utf-8")
+        (folder / "art.svg").write_text(drawing(p["art"]), encoding="utf-8")
         image = "/og.png"
         if shutil.which("rsvg-convert"):
-            card = share_card(p["slug"], p["title"], "squawl.ai")
+            card = share_card(p["art"], p["title"], "squawl.ai")
             subprocess.run(["rsvg-convert", "-w", "1200", "-o", folder / "share.png"], input=card.encode(), check=True)
             image = f"/blog/{p['slug']}/share.png"
         (folder / "index.html").write_text(page(p["title"], p["summary"], f"/blog/{p['slug']}/", body, "article", image,

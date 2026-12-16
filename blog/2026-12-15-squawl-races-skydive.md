@@ -1,6 +1,7 @@
 title: Squawl races Skydive
 date: 2026-12-15
 by: guycipher
+art: race 52
 summary: Sixteen everyday tasks, three tries each, on the same Mac. The times came out almost even. Skydive solved every try and Squawl missed one.
 
 [Skydive](https://openai.com/index/meet-skydive/) is OpenAI's agent that uses your computer for you. Squawl does the

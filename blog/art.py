@@ -106,11 +106,21 @@ def peek(r, c):
              blob(r, side + (120 if side == 0 else -120), 430, 900, 800, c[1], .08)], (x, 300), 240, c[1])
 
 
+def _start(name: str):
+    r = random.Random(f"squawl {name}")
+    return r, r.choice(MOODS), r.choice([hills, friends, drift, pebbles, peek])
+
+
+def look(name: str) -> tuple[str, str]:
+    """Background and scene. Two drawings that share both look alike, whatever else differs."""
+    _, (background, _), scene = _start(name)
+    return background, scene.__name__
+
+
 def _paint(name: str) -> tuple[str, float]:
     """The shapes, and how far across the eye is."""
-    r = random.Random(f"squawl {name}")
-    background, colors = r.choice(MOODS)
-    shapes, (x, y), size, on = r.choice([hills, friends, drift, pebbles, peek])(r, colors)
+    r, (background, colors), scene = _start(name)
+    shapes, (x, y), size, on = scene(r, colors)
     bits = []
     while len(bits) < 6:  # confetti, kept clear of the eye
         bx, by = r.randint(60, W - 60), r.randint(50, H - 50)

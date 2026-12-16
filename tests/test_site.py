@@ -64,6 +64,17 @@ def test_every_post_has_its_own_drawing_with_one_eye():
     assert all(d.count("<ellipse") == 1 for d in drawings)
 
 
+def test_two_posts_in_a_row_cannot_look_alike(built, tmp_path, monkeypatch):
+    from art import look
+    looks = [look(p["art"]) for p in built[1]]
+    assert len(set(looks[:6])) == len(looks[:6])
+    for name in ("2026-01-01-one", "2026-01-02-two"):
+        (tmp_path / f"{name}.md").write_text(f"title: T\ndate: {name[:10]}\nby: a\nsummary: S\nart: same\n\nHello")
+    monkeypatch.setattr(site, "HERE", tmp_path)
+    with pytest.raises(SystemExit, match="two and one get nearly the same drawing"):
+        site.build(tmp_path / "_site")
+
+
 def test_posts_name_their_author_and_can_be_shared(built):
     out, posts = built
     for p in posts:
