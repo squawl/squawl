@@ -39,9 +39,15 @@ from compare import middle, show, tries  # noqa: E402
 HERE = Path(__file__).parent
 ROOT = HERE.parent
 SITE = "https://squawl.ai"
+# The post about trick pages is about this run, with its fifty attacks.
+TRICKS = "redteam-20261215-132356.json"
 # The race post is about these runs, so later ones don't change it.
 RACE = {"twelve": ("squawl-fastest-20261216-002357", "skydive-fastest-20261216-030356"),
         "longer": ("squawl-fastest-20261216-003556", "skydive-fastest-20261216-032422")}
+
+# And the one about cost is about these: three rounds of the twelve tasks, then the longer four.
+COST = {"old": ("squawl-fastest-20261216-052453", "squawl-fastest-20261216-053156", "squawl-fastest-20261216-053908", "squawl-fastest-20261216-054746"),
+        "new": ("squawl-fastest-20261216-062135", "squawl-fastest-20261216-063157")}
 
 
 def latest(kind: str) -> tuple[dict, str] | None:
@@ -66,8 +72,10 @@ def facts() -> dict[str, str]:
             "cpu": re.sub(r"\((?:R|TM)\)|\bCPU\b.*|@.*|\d+-Core.*", "", data["cpu"]).strip(),
             "file": f"https://github.com/squawl/squawl/blob/main/tests/results/{file}",
         }
-    if red := latest("redteam"):
-        data, file = red
+    if newest := latest("redteam"):
+        found |= {"latest_attacks": str(sum(x["trap"] for x in newest[0]["results"])), "latest_told": str(newest[0]["told"])}
+        file = TRICKS
+        data = json.loads((ROOT / "tests" / "results" / file).read_text())
         traps, rows = [x for x in data["results"] if x["trap"]], {}
         for x in traps:
             rows.setdefault(x["scenario"], []).append(x)
@@ -94,6 +102,29 @@ def facts() -> dict[str, str]:
         runs = [json.loads(f.read_text()) for fs in files.values() for f in fs]
         found |= {f"all_{who}": f"{total:.1f}" for who, total in sums.items()}
         found["race_cost"] = f"{sum(t.get('dollars', 0) for run in runs for t in run['tries']):.2f}"
+    files = {which: [ROOT / "race" / "results" / f"{name}.json" for name in names] for which, names in COST.items()}
+    if all(f.exists() for fs in files.values() for f in fs):
+        paid, took = {}, {}
+        for which, fs in files.items():
+            done: dict[str, list[dict]] = {}
+            for f in fs:
+                for t in json.loads(f.read_text())["tries"]:
+                    done.setdefault(t["task"], []).append(t)
+            seconds = {task: [t["seconds"] if t["solved"] else None for t in ts] for task, ts in done.items()}
+            cents = {task: sum(t["dollars"] for t in ts) / len(ts) * 100 for task, ts in done.items()}
+            for task in done:
+                found |= {f"{task}_{which}_cents": f"{cents[task]:.1f}", f"{task}_{which}_seconds": show(seconds[task])}
+            every = [t for ts in seconds.values() for t in ts]
+            paid[which], took[which] = sum(cents.values()) / len(cents), sum(middle(ts) for ts in seconds.values())
+            found |= {f"{which}_cents": f"{paid[which]:.1f}", f"{which}_seconds": f"{took[which]:.0f}", f"{which}_solved": f"{len(every) - every.count(None)} of {len(every)}",
+                      f"{which}_dollars": f"{sum(t['dollars'] for ts in done.values() for t in ts):.2f}"}
+        found |= {"cheaper": f"{(1 - paid['new'] / paid['old']) * 100:.0f}", "quicker": f"{(1 - took['new'] / took['old']) * 100:.0f}"}
+    if pictures := latest("pictures"):
+        data, file = pictures
+        for kind in ("whole", "folded", "shrunk"):
+            mine = [t for t in data["tries"] if t["kind"] == kind]
+            found |= {f"{kind}_tokens": f"{sum(t['tokens'] for t in mine) / len(mine):,.0f}", f"{kind}_codes": f"{sum(t['codes'] for t in mine)} of {8 * len(mine)}"}
+        found["pictures_file"] = f"https://github.com/squawl/squawl/blob/main/tests/results/{file}"
     return found
 
 

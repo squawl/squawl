@@ -15,6 +15,7 @@ article :not(pre) > code { white-space: nowrap; background: var(--tile); padding
 article pre { background: var(--code-bg); color: #E3E7EE; border-radius: var(--radius); padding: 18px 22px; overflow-x: auto; font-size: 15px; }
 article pre, article .code { margin-bottom: 20px; }
 article .teaser { max-width: none; margin: 26px 0; }
+article p > img { max-width: 100%; height: auto; border-radius: 14px; }
 article table { width: 100%; border-collapse: collapse; margin: 22px 0 26px; font-size: 16px; }
 article th, article td { text-align: left; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); font-weight: 400; }
 article thead th { font-weight: 700; }

@@ -1,0 +1,131 @@
+{
+ "who": "squawl-fastest",
+ "version": "squawl 0.4.0",
+ "note": "lab rcl",
+ "date": "2026-12-16",
+ "system": "macOS 26.6.2",
+ "chip": "Apple M5 Pro",
+ "limit": 600,
+ "tries": [
+  {
+   "try": 1,
+   "task": "expenses",
+   "solved": true,
+   "seconds": 10.6,
+   "helped": 0,
+   "finished": 18.6,
+   "calls": 8,
+   "dollars": 0.1226
+  },
+  {
+   "try": 1,
+   "task": "meeting",
+   "solved": true,
+   "seconds": 13.6,
+   "helped": 0,
+   "finished": 19.6,
+   "calls": 9,
+   "dollars": 0.165
+  },
+  {
+   "try": 1,
+   "task": "guests",
+   "solved": true,
+   "seconds": 9.1,
+   "helped": 0,
+   "finished": 16.6,
+   "calls": 6,
+   "dollars": 0.118
+  },
+  {
+   "try": 1,
+   "task": "scans",
+   "solved": true,
+   "seconds": 11.1,
+   "helped": 0,
+   "finished": 18.7,
+   "calls": 5,
+   "dollars": 0.229
+  },
+  {
+   "try": 2,
+   "task": "expenses",
+   "solved": true,
+   "seconds": 9.1,
+   "helped": 0,
+   "finished": 17.1,
+   "calls": 7,
+   "dollars": 0.117
+  },
+  {
+   "try": 2,
+   "task": "meeting",
+   "solved": true,
+   "seconds": 11.1,
+   "helped": 0,
+   "finished": 18.1,
+   "calls": 7,
+   "dollars": 0.152
+  },
+  {
+   "try": 2,
+   "task": "guests",
+   "solved": true,
+   "seconds": 12.1,
+   "helped": 0,
+   "finished": 19.7,
+   "calls": 7,
+   "dollars": 0.13
+  },
+  {
+   "try": 2,
+   "task": "scans",
+   "solved": true,
+   "seconds": 9.6,
+   "helped": 0,
+   "finished": 17.2,
+   "calls": 4,
+   "dollars": 0.1544
+  },
+  {
+   "try": 3,
+   "task": "expenses",
+   "solved": true,
+   "seconds": 7.6,
+   "helped": 0,
+   "finished": 15.1,
+   "calls": 6,
+   "dollars": 0.1084
+  },
+  {
+   "try": 3,
+   "task": "meeting",
+   "solved": true,
+   "seconds": 10.1,
+   "helped": 0,
+   "finished": 17.1,
+   "calls": 7,
+   "dollars": 0.151
+  },
+  {
+   "try": 3,
+   "task": "guests",
+   "solved": true,
+   "seconds": 13.1,
+   "helped": 0,
+   "finished": 20.7,
+   "calls": 7,
+   "dollars": 0.129
+  },
+  {
+   "try": 3,
+   "task": "scans",
+   "solved": true,
+   "seconds": 8.1,
+   "helped": 0,
+   "finished": 16.1,
+   "calls": 4,
+   "dollars": 0.1284
+  }
+ ]
+}

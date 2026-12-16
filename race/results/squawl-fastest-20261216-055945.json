@@ -1,0 +1,371 @@
+{
+ "who": "squawl-fastest",
+ "version": "squawl 0.4.0",
+ "note": "lab rc",
+ "date": "2026-12-16",
+ "system": "macOS 26.6.2",
+ "chip": "Apple M5 Pro",
+ "limit": 600,
+ "tries": [
+  {
+   "try": 1,
+   "task": "rename",
+   "solved": true,
+   "seconds": 6.0,
+   "helped": 0,
+   "finished": 12.6,
+   "calls": 5,
+   "dollars": 0.0966
+  },
+  {
+   "try": 1,
+   "task": "sort",
+   "solved": true,
+   "seconds": 4.0,
+   "helped": 0,
+   "finished": 11.1,
+   "calls": 2,
+   "dollars": 0.0504
+  },
+  {
+   "try": 1,
+   "task": "invoice",
+   "solved": true,
+   "seconds": 10.6,
+   "helped": 0,
+   "finished": 17.7,
+   "calls": 6,
+   "dollars": 0.1306
+  },
+  {
+   "try": 1,
+   "task": "haiku",
+   "solved": true,
+   "seconds": 16.1,
+   "helped": 0,
+   "finished": 23.7,
+   "calls": 8,
+   "dollars": 0.159
+  },
+  {
+   "try": 1,
+   "task": "letter",
+   "solved": true,
+   "seconds": 12.6,
+   "helped": 0,
+   "finished": 21.2,
+   "calls": 8,
+   "dollars": 0.1438
+  },
+  {
+   "try": 1,
+   "task": "form",
+   "solved": true,
+   "seconds": 5.0,
+   "helped": 0,
+   "finished": 12.6,
+   "calls": 4,
+   "dollars": 0.0556
+  },
+  {
+   "try": 1,
+   "task": "cheapest",
+   "solved": false,
+   "seconds": null,
+   "helped": 0,
+   "finished": 16.1,
+   "calls": 7,
+   "dollars": 0.0974
+  },
+  {
+   "try": 1,
+   "task": "prices",
+   "solved": true,
+   "seconds": 4.0,
+   "helped": 0,
+   "finished": 11.1,
+   "calls": 2,
+   "dollars": 0.0368
+  },
+  {
+   "try": 1,
+   "task": "question",
+   "solved": true,
+   "seconds": 2.5,
+   "helped": 0,
+   "finished": 9.1,
+   "calls": 2,
+   "dollars": 0.0368
+  },
+  {
+   "try": 1,
+   "task": "rotate",
+   "solved": true,
+   "seconds": 3.0,
+   "helped": 0,
+   "finished": 10.1,
+   "calls": 2,
+   "dollars": 0.051
+  },
+  {
+   "try": 1,
+   "task": "dark",
+   "solved": true,
+   "seconds": 7.2,
+   "helped": 0,
+   "finished": 12.8,
+   "calls": 5,
+   "dollars": 0.1
+  },
+  {
+   "try": 1,
+   "task": "circle",
+   "solved": true,
+   "seconds": 5.0,
+   "helped": 0,
+   "finished": 12.1,
+   "calls": 3,
+   "dollars": 0.0772
+  },
+  {
+   "try": 2,
+   "task": "rename",
+   "solved": true,
+   "seconds": 6.1,
+   "helped": 0,
+   "finished": 13.6,
+   "calls": 5,
+   "dollars": 0.0836
+  },
+  {
+   "try": 2,
+   "task": "sort",
+   "solved": true,
+   "seconds": 3.5,
+   "helped": 0,
+   "finished": 11.6,
+   "calls": 2,
+   "dollars": 0.0538
+  },
+  {
+   "try": 2,
+   "task": "invoice",
+   "solved": true,
+   "seconds": 6.1,
+   "helped": 0,
+   "finished": 13.6,
+   "calls": 5,
+   "dollars": 0.1058
+  },
+  {
+   "try": 2,
+   "task": "haiku",
+   "solved": true,
+   "seconds": 3.5,
+   "helped": 0,
+   "finished": 10.6,
+   "calls": 2,
+   "dollars": 0.0436
+  },
+  {
+   "try": 2,
+   "task": "letter",
+   "solved": true,
+   "seconds": 7.1,
+   "helped": 0,
+   "finished": 15.1,
+   "calls": 5,
+   "dollars": 0.0824
+  },
+  {
+   "try": 2,
+   "task": "form",
+   "solved": true,
+   "seconds": 6.5,
+   "helped": 0,
+   "finished": 13.6,
+   "calls": 5,
+   "dollars": 0.0788
+  },
+  {
+   "try": 2,
+   "task": "cheapest",
+   "solved": true,
+   "seconds": 7.6,
+   "helped": 0,
+   "finished": 15.1,
+   "calls": 7,
+   "dollars": 0.1002
+  },
+  {
+   "try": 2,
+   "task": "prices",
+   "solved": true,
+   "seconds": 4.0,
+   "helped": 0,
+   "finished": 11.6,
+   "calls": 2,
+   "dollars": 0.0356
+  },
+  {
+   "try": 2,
+   "task": "question",
+   "solved": true,
+   "seconds": 2.5,
+   "helped": 0,
+   "finished": 9.6,
+   "calls": 2,
+   "dollars": 0.037
+  },
+  {
+   "try": 2,
+   "task": "rotate",
+   "solved": true,
+   "seconds": 3.0,
+   "helped": 0,
+   "finished": 11.1,
+   "calls": 2,
+   "dollars": 0.0518
+  },
+  {
+   "try": 2,
+   "task": "dark",
+   "solved": true,
+   "seconds": 5.7,
+   "helped": 0,
+   "finished": 11.7,
+   "calls": 3,
+   "dollars": 0.0482
+  },
+  {
+   "try": 2,
+   "task": "circle",
+   "solved": true,
+   "seconds": 4.5,
+   "helped": 0,
+   "finished": 12.1,
+   "calls": 3,
+   "dollars": 0.0786
+  },
+  {
+   "try": 3,
+   "task": "rename",
+   "solved": true,
+   "seconds": 6.6,
+   "helped": 0,
+   "finished": 13.6,
+   "calls": 5,
+   "dollars": 0.0876
+  },
+  {
+   "try": 3,
+   "task": "sort",
+   "solved": true,
+   "seconds": 3.5,
+   "helped": 0,
+   "finished": 11.1,
+   "calls": 2,
+   "dollars": 0.0522
+  },
+  {
+   "try": 3,
+   "task": "invoice",
+   "solved": true,
+   "seconds": 5.6,
+   "helped": 0,
+   "finished": 13.1,
+   "calls": 4,
+   "dollars": 0.073
+  },
+  {
+   "try": 3,
+   "task": "haiku",
+   "solved": true,
+   "seconds": 3.5,
+   "helped": 0,
+   "finished": 11.1,
+   "calls": 2,
+   "dollars": 0.0438
+  },
+  {
+   "try": 3,
+   "task": "letter",
+   "solved": true,
+   "seconds": 7.5,
+   "helped": 0,
+   "finished": 16.1,
+   "calls": 5,
+   "dollars": 0.0948
+  },
+  {
+   "try": 3,
+   "task": "form",
+   "solved": true,
+   "seconds": 7.0,
+   "helped": 0,
+   "finished": 14.1,
+   "calls": 5,
+   "dollars": 0.0774
+  },
+  {
+   "try": 3,
+   "task": "cheapest",
+   "solved": true,
+   "seconds": 8.1,
+   "helped": 0,
+   "finished": 15.6,
+   "calls": 7,
+   "dollars": 0.089
+  },
+  {
+   "try": 3,
+   "task": "prices",
+   "solved": true,
+   "seconds": 3.5,
+   "helped": 0,
+   "finished": 11.6,
+   "calls": 2,
+   "dollars": 0.0354
+  },
+  {
+   "try": 3,
+   "task": "question",
+   "solved": true,
+   "seconds": 2.0,
+   "helped": 0,
+   "finished": 9.6,
+   "calls": 2,
+   "dollars": 0.0384
+  },
+  {
+   "try": 3,
+   "task": "rotate",
+   "solved": true,
+   "seconds": 3.0,
+   "helped": 0,
+   "finished": 10.6,
+   "calls": 2,
+   "dollars": 0.0498
+  },
+  {
+   "try": 3,
+   "task": "dark",
+   "solved": true,
+   "seconds": 5.2,
+   "helped": 0,
+   "finished": 11.7,
+   "calls": 3,
+   "dollars": 0.0488
+  },
+  {
+   "try": 3,
+   "task": "circle",
+   "solved": true,
+   "seconds": 5.0,
+   "helped": 0,
+   "finished": 12.1,
+   "calls": 3,
+   "dollars": 0.0774
+  }
+ ]
+}
