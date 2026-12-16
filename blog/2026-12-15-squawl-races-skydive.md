@@ -75,8 +75,9 @@ Skydive solved {longer_skydive_solved}, Squawl {longer_squawl_solved}.
 
 The miss was a meeting. Squawl found the right hour, then pressed Return while choosing it in the form. That
 sent the form too early, with the wrong time. Squawl noticed, said so, and asked before booking again, but the wrong
-booking had already gone in. Version 0.3.0 still has this bug. Until it's fixed, let Squawl ask before it acts on forms
-that matter, which it does unless you use `--auto`.
+booking had already gone in. [Version 0.3.1](https://github.com/squawl/squawl/releases/tag/v0.3.1)
+fixes this, but the miss stays in these results. For forms that matter, still let Squawl ask before it acts, which it
+does unless you use `--auto`.
 
 ## What this doesn't show
 
