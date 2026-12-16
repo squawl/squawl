@@ -56,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", help="model name (default: $SQUAWL_MODEL, else depends on the provider)")
     parser.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], help="how hard the model thinks (default: low for Claude, high for OpenAI)")
     parser.add_argument("--fast", action="store_true", help="Claude fast mode: quicker replies, costs 2x (good for demos)")
+    parser.add_argument("--full-pictures", action="store_true", help="send whole screenshots, with their empty parts (costs more)")
     parser.add_argument("--pace", help="how fast Squawl works: calm, normal, fast, or the most clicks per second, e.g. 20 "
                                        "(default: $SQUAWL_PACE, else normal)")
     parser.add_argument("--timings", action="store_true", help="show how long each step takes, to find what's slow")
@@ -145,7 +146,7 @@ def _run(args, provider: str, model: str, backend, presence: Presence, home: str
         presence.state("working" if ok else "thinking")
         return ok or answer
 
-    computer = Computer(backend, confirm=None if args.auto else confirm, presence=presence)
+    computer = Computer(backend, confirm=None if args.auto else confirm, presence=presence, fold=not args.full_pictures)
     computer.gap = args.pace
     computer.home = home
     if args.timings:

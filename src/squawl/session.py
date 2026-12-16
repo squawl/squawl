@@ -56,6 +56,7 @@ def describe(name: str, args: dict) -> str:
         "right_click": "right-click there", "middle_click": "middle-click there",
         "left_click_drag": "drag that", "left_mouse_down": "press the mouse button", "left_mouse_up": "release the mouse button",
         "click_element": f"{'double-' if args.get('double') else ''}click \u201c{' '.join(visible(str(args.get('name') or '')).split())[:60]}\u201d",
+        "choose": f"choose \u201c{visible(str(args.get('option') or ''))[:60]}\u201d",
         "open_app": f"open {visible(str(args.get('name') or 'an app'))[:60]}",
         "click_points": f"click {len(args.get('points') or [])} spots",
         "scroll": f"scroll {args.get('scroll_direction', '')}".strip(),
@@ -103,7 +104,7 @@ class Session:
         if not _POINTING.search(request):
             return ""
         try:
-            x, y = self.computer._to_view(*self.computer.backend.cursor_position())
+            x, y = self.computer.pointer()
         except Exception:
             return ""
         return (f"\n\n(The user's mouse pointer is at x={x}, y={y} in screenshot coordinates; "

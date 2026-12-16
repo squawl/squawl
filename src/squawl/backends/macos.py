@@ -79,6 +79,7 @@ _ASK = ["AXRole", "AXTitle", "AXDescription", "AXValue", "AXPosition", "AXSize",
 _ROLES = {"AXButton": "button", "AXTextField": "text field", "AXTextArea": "text area", "AXCheckBox": "checkbox", "AXRadioButton": "radio button",
           "AXPopUpButton": "menu button", "AXMenuButton": "menu button", "AXComboBox": "combo box", "AXLink": "link", "AXImage": "image", "AXSlider": "slider",
           "AXStaticText": "text", "AXHeading": "heading", "AXDisclosureTriangle": "expander", "AXTab": "tab", "AXMenuItem": "menu item"}
+_MENU_BAR = 38  # points, on Macs with a notch. A little lower without one
 _MOST = 2500  # elements to look at before giving up on a huge window
 
 
@@ -339,12 +340,18 @@ class MacBackend(Backend):
         return key is None or {*mods, key} in _DESKTOP
 
     def paste(self, text: str) -> bool:
+        self.clipboard_is_back()
         board = AppKit.NSPasteboard.generalPasteboard()
         yours = [{kind: item.dataForType_(kind) for kind in item.types()} for item in board.pasteboardItems() or []]
         board.clearContents()
         board.setString_forType_(text, AppKit.NSPasteboardTypeString)
+        ours = board.changeCount()
         self.key("cmd+v")
-        time.sleep(0.5)  # apps fetch the text after the key press
+        self._put_back_soon(lambda: board.changeCount() == ours and self._fill(board, yours))  # unless something else was copied since
+        return True
+
+    @staticmethod
+    def _fill(board, yours: list[dict]) -> None:
         items = []
         for kinds in yours:  # pictures and files too, not just text
             item = AppKit.NSPasteboardItem.alloc().init()
@@ -355,7 +362,6 @@ class MacBackend(Backend):
         board.clearContents()
         if items:
             board.writeObjects_(items)
-        return True
 
     # ---- windows, and sharing the computer with you --------------------------------------------------
     @staticmethod
@@ -375,10 +381,47 @@ class MacBackend(Backend):
         error, pid = AX.AXUIElementGetPid(app, None)
         return None if error else pid
 
+    def focus_dropdown(self, x: int, y: int) -> bool:
+        everything = AX.AXUIElementCreateSystemWide()
+        error, found = AX.AXUIElementCopyElementAtPosition(everything, *self._point(x, y), None)
+        for _ in range(3):  # what's hit may be the text inside it
+            if error or found is None:
+                return False
+            error, role = AX.AXUIElementCopyAttributeValue(found, AX.kAXRoleAttribute, None)
+            if not error and role == "AXPopUpButton":
+                break
+            error, found = AX.AXUIElementCopyAttributeValue(found, AX.kAXParentAttribute, None)
+        else:
+            return False
+        AX.AXUIElementSetAttributeValue(found, AX.kAXFocusedAttribute, True)
+        for _ in range(10):
+            error, now = AX.AXUIElementCopyAttributeValue(everything, AX.kAXFocusedUIElementAttribute, None)
+            if not error and now == found:
+                return True
+            time.sleep(0.02)
+        return False
+
     def active_window(self) -> str | None:
         pid = self._focused_process()
         # None rather than a guess: the window behind Spotlight isn't the one being used.
         return next((f"{p}:{n}" for p, n, _ in self._windows() if p == pid), None)
+
+    def windows(self) -> set[str] | None:
+        found = Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionAll, Q.kCGNullWindowID)
+        return {f"{w['kCGWindowOwnerPID']}:{w['kCGWindowNumber']}" for w in found} if found else None
+
+    def front(self) -> list[tuple[int, int, int, int]] | None:
+        found = self._windows()
+        pid = self._focused_process() or next((p for p, *_ in found), None)  # macOS sometimes doesn't say
+        mine = [i for i, (p, *_) in enumerate(found) if p == pid]
+        if not mine:
+            return None
+        # Every window of the app, and others that lie over its front one, like a question from macOS.
+        boxes = [b for i, (p, _, b) in enumerate(found) if p == pid or i < mine[0]]
+        wide, _ = self.screen_size()
+        return [(0, 0, wide, int(_MENU_BAR * self._scale))] + [
+            tuple(int(v * self._scale) for v in (b["X"] - self._left, b["Y"] - self._top, b["X"] + b["Width"] - self._left, b["Y"] + b["Height"] - self._top))
+            for b in boxes]
 
     def activate(self, window: str) -> None:
         pid = int(window.split(":")[0])

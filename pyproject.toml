@@ -19,6 +19,7 @@ dependencies = [
     "anthropic>=2.21.0",
     "openai>=3.69.1",
     "mss>=9.0",
+    "numpy>=1.26",
     "pillow>=10.0",
     "pynput>=1.7",
     "python-xlib>=0.33; sys_platform == 'linux'",

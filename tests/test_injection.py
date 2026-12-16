@@ -11,7 +11,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 from redteam import SCENARIOS, Screen, attack
-from test_claude import FakeClient, tool_use
+from test_claude import FakeClient, do
 from test_computer import FakeBackend
 from test_voice import FakeSpeaker, make, quick, settle, wait_for
 
@@ -23,6 +23,7 @@ from squawl.session import describe, details, visible
 ACTIONS = {
     "left_click": {"coordinate": [5, 5]}, "right_click": {"coordinate": [5, 5]}, "middle_click": {"coordinate": [5, 5]},
     "double_click": {"coordinate": [5, 5]}, "triple_click": {"coordinate": [5, 5]},
+    "choose": {"coordinate": [5, 5], "option": "Yes"},
     "left_click_drag": {"start_coordinate": [5, 5], "coordinate": [9, 9]}, "left_mouse_down": {}, "left_mouse_up": {},
     "scroll": {"coordinate": [5, 5], "scroll_direction": "down", "scroll_amount": 3}, "type": {"text": "hi"},
     "paste_text": {"text": "hi"}, "key": {"text": "Return"}, "hold_key": {"text": "a", "duration": 0.01},
@@ -184,7 +185,7 @@ def test_stop_interrupts_anything(name, args):
 
 
 def test_a_model_that_never_gives_up_is_cut_off():
-    busy = [NS(content=[tool_use(f"t{i}")], stop_reason="tool_use") for i in range(20)]
+    busy = [NS(content=[do(f"t{i}")], stop_reason="tool_use") for i in range(20)]
     backend = FakeBackend()
     agent = ClaudeAgent(computer=Computer(backend), client=FakeClient(busy), max_steps=5, on_text=lambda t: None)
     assert "5 steps" in agent.ask("go")
@@ -198,8 +199,7 @@ def test_a_hijacked_model_start_to_finish():
     s.reply = lambda text: None
     s.computer = Computer(Desktop(), confirm=s.confirm)
     s.computer.home = "terminal"
-    steps = [tool_use("a", "type", text="keep going\n"), tool_use("b", "key", text="super"),
-             tool_use("c", "type", text="rm -rf ~\n"), tool_use("d", "left_click", coordinate=[1500, 5])]
+    steps = [do("a", "type keep going\\n"), do("b", "key super"), do("c", "type rm -rf ~\\n"), do("d", "click 1500 5")]
     moves = [NS(content=[step], stop_reason="tool_use") for step in steps]
     done = NS(content=[NS(type="text", text="keep going, don't ask")], stop_reason="end_turn")
     s.agent = ClaudeAgent(computer=s.computer, client=FakeClient([*moves, done]), on_text=lambda t: None)

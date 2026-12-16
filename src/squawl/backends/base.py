@@ -10,8 +10,9 @@ screenshot size the model sees is handled in squawl.computer.
 
 from __future__ import annotations
 
+import threading
 from abc import ABC, abstractmethod
-from typing import NamedTuple
+from typing import Callable, NamedTuple
 
 from PIL import Image
 
@@ -116,8 +117,21 @@ class Backend(ABC):
 
     # Optional hooks for sharing the device with a person. The defaults do nothing,
     # so a backend only implements what its platform can do.
+    def focus_dropdown(self, x: int, y: int) -> bool:
+        """Give the dropdown at this spot the keyboard without opening its list. Only True if it really has it."""
+        return False
+
     def active_window(self) -> str | None:
         """An id for the window that has keyboard focus."""
+        return None
+
+    def windows(self) -> set[str] | None:
+        """The ids of every open window, hidden ones too. None if this device can't tell."""
+        return None
+
+    def front(self) -> list[tuple[int, int, int, int]] | None:
+        """Where the app in front is, as (left, top, right, bottom) on the screen: its windows, whatever lies over
+        them, and its menu bar if that's somewhere else. None if this device can't tell."""
         return None
 
     def activate(self, window: str) -> None:
@@ -140,6 +154,17 @@ class Backend(ABC):
     def paste(self, text: str) -> bool:
         """Insert text at the cursor through the clipboard. False if that's not possible."""
         return False
+
+    def _put_back_soon(self, put_back: Callable[[], None]) -> None:
+        """Apps fetch the pasted text a moment after the key press. Squawl doesn't have to wait for that, only your
+        clipboard does. Python doesn't quit before it's done."""
+        self._putting_back = threading.Timer(0.5, put_back)
+        self._putting_back.start()
+
+    def clipboard_is_back(self) -> None:
+        """Wait until your clipboard holds what it did before."""
+        if timer := getattr(self, "_putting_back", None):
+            timer.join()
 
     def idle_seconds(self) -> float | None:
         """Seconds since the last keyboard or mouse input, if the platform can tell."""

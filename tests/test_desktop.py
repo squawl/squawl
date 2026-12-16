@@ -80,11 +80,34 @@ def test_snaps_are_refused_with_a_reason(tmp_path, monkeypatch):
 
     apps = tmp_path / "snapd" / "desktop" / "applications"
     apps.mkdir(parents=True)
-    (apps / "surf_surf.desktop").write_text("[Desktop Entry]\nName=Surf Browser\nExec=surf\n")
-    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "snapd" / "desktop"))
+    (apps / "surf_surf.desktop").write_text("[Desktop Entry]\nName=Surf Browser\nExec=surf\nCategories=Network;WebBrowser;\n")
+    able = tmp_path / "usr" / "applications"
+    able.mkdir(parents=True)
+    (able / "wave.desktop").write_text("[Desktop Entry]\nName=Wave\nExec=wave\nCategories=GTK;Network;WebBrowser;\n")
+    (able / "mail.desktop").write_text("[Desktop Entry]\nName=Mail\nExec=mail\nCategories=GTK;Network;Email;\n")
+    monkeypatch.setenv("XDG_DATA_DIRS", f"{tmp_path / 'snapd' / 'desktop'}:{tmp_path / 'usr'}")
     with desktop.own():
         backend = X11Backend()
         assert "empty desktop" in backend.system
-        with pytest.raises(RuntimeError, match="snap"):
+        with pytest.raises(RuntimeError, match=r"snap.* can: Wave\.$"):
             backend.open_app("surf")
         assert backend.open_app("no such thing") is None
+
+
+@ready
+def test_it_knows_which_windows_are_open():
+    from squawl.backends.x11 import X11Backend
+
+    with desktop.own():
+        backend = X11Backend()
+        before = backend.windows()
+        app = subprocess.Popen([sys.executable, "-c", "import tkinter as tk; r = tk.Tk(); r.geometry('300x200'); r.after(8000, r.destroy); r.mainloop()"])
+        try:
+            end = time.monotonic() + 6
+            while time.monotonic() < end and not (backend.active_window() in (new := (backend.windows() or set()) - before) and backend.front()):
+                time.sleep(0.1)
+            assert len(new) == 1
+            (x0, y0, x1, y1), = backend.front()
+            assert 300 <= x1 - x0 < 340 and 200 <= y1 - y0 < 260 and x0 >= 0 and y0 >= 0
+        finally:
+            app.kill()

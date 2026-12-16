@@ -53,6 +53,7 @@ You can keep typing or talking while it works. New requests wait their turn, and
 | `--pace` | `calm`, `normal`, `fast`, or the most clicks per second, like `20` |
 | `--timings` | Show how long the model, you and each action took |
 | `--fast` | Claude fast mode, quicker at twice the price |
+| `--full-pictures` | Send whole screenshots. By default their empty parts are left out, which is cheaper |
 
 Every setting has an environment variable too. See the [setup guide](https://squawl.ai/setup.html#settings).
 
@@ -66,7 +67,7 @@ Squawl drives your real mouse and keyboard and sends screenshots to the model.
 
 ## How it's built
 
-A provider (`src/squawl/providers/`) turns a model's actions into `Computer` calls. A device is a `Backend` subclass (`src/squawl/backends/`). New models, platforms and devices are one file each.
+A provider (`src/squawl/providers/`) turns a model's actions into `Computer` calls. A device is a `Backend` subclass (`src/squawl/backends/`). New models, platforms and devices are one file each. `fold.py` makes pictures of the screen smaller, and `steps.py` is the short language Claude acts in.
 
 ## Roadmap
 

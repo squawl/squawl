@@ -511,3 +511,34 @@ def test_a_locked_screen_is_said_plainly():
     for look in ("screenshot", "read_window"):
         result = c.run(look, {})
         assert result.is_error and "locked" in result.content[0]["text"]
+
+
+def test_says_if_the_window_is_new():
+    backend = FakeBackend()
+    computer = Computer(backend)
+    backend.open_app = lambda name: "Terminal"
+    backend.windows = lambda: {"1", "2"}
+    for window, said in (("2", "Terminal is in front. This window was already open."), ("3", "Terminal is in front. This window is new.")):
+        backend.active_window = lambda window=window: window
+        assert computer.run("open_app", {"name": "terminal"}).content[0]["text"] == said
+
+
+def test_choosing_from_a_dropdown_presses_return_only_once_its_list_is_open():
+    backend = FakeBackend()
+    computer = Computer(backend)
+    computer.gap = 0
+    backend.glance = lambda *size: bytes([200] * 6000) if any(c[0] == "click" for c in backend.calls) and backend.opens else BLANK
+    backend.opens = True
+    assert not computer.run("choose", {"coordinate": [50, 60], "option": "Thursday"}).is_error
+    assert [c[0] for c in backend.calls] == ["move", "click", "type", "key"] and backend.calls[-1][1] == "Return"
+    backend.calls.clear()
+    backend.opens = False
+    missed = computer.run("choose", {"coordinate": [50, 60], "option": "Thursday"})
+    assert missed.is_error and [c[0] for c in backend.calls] == ["move", "click"]
+
+
+def test_a_dropdown_that_takes_the_keyboard_needs_no_click_and_no_return():
+    backend = FakeBackend()
+    backend.focus_dropdown = lambda x, y: True
+    assert not Computer(backend).run("choose", {"coordinate": [50, 60], "option": "14:00"}).is_error
+    assert [c[0] for c in backend.calls] == ["move", "type"]

@@ -128,6 +128,7 @@ def test_shortcuts_and_paste_give_your_clipboard_back(desk):
     text = "for i in range(3):\n    print(i)\n" * 100
     assert computer.run("paste_text", {"text": text}).content[0]["text"] == "OK"
     assert look(lambda s: s["text"] == text)["text"] == text
+    computer.backend.clipboard_is_back()
     assert board.stringForType_(AppKit.NSPasteboardTypeString) == before
     computer.run("key", {"text": "cmd+a"})
     computer.run("key", {"text": "BackSpace"})

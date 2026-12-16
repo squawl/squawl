@@ -120,6 +120,7 @@ class OpenAIAgent:
     def ask(self, task: str) -> str:
         """Run one user request to completion and return Squawl's last message."""
         self.last_text = ""
+        self.computer.new_task()
         try:
             self._loop(task)
         except Stopped:
@@ -136,9 +137,10 @@ class OpenAIAgent:
         next_input: Any = [{"role": "user", "content": task}]
 
         for _ in range(self.max_steps):
+            self.computer.shown()
             response = self.client.responses.create(
                 model=self.model,
-                instructions=system_prompt(self.spoken, self.computer.backend.system),
+                instructions=system_prompt(self.spoken, self.computer.about),
                 tools=[{"type": "computer"}, *_FUNCTIONS],
                 input=next_input,
                 previous_response_id=self.previous_response_id,

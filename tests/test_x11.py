@@ -126,7 +126,14 @@ def test_paste_inserts_text_and_gives_your_clipboard_back(desk):
     text = "for i in range(3):\n    print(i)\n" * 100
     assert computer.run("paste_text", {"text": text}).content[0]["text"] == "OK"
     assert look(lambda s: s["text"] == text)["text"] == text
+    computer.backend.clipboard_is_back()
     assert _clip("-o") == "mine"
+    computer.run("paste_text", {"text": "a"})
+    computer.run("paste_text", {"text": "b"})  # right after, so it waits its turn
+    assert look(lambda s: s["text"] == text + "ab")["text"] == text + "ab"
+    _clip("-i", text="copied since")
+    computer.backend.clipboard_is_back()
+    assert _clip("-o") == "copied since"
 
 
 def test_screenshot_shows_the_screen(desk):
