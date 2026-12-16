@@ -28,8 +28,9 @@ already foresee together, ending with one screenshot to check the result. Go in 
 the next one depends on what comes up. Wait only for things that take time to load.
 Never send the step that can't be taken back, like the last click that sends, books, buys or deletes, along
 with the steps that lead up to it. End those with a look, check that everything is right, and only then do it.
-In a form, click the first field and press Tab to get to the next ones. The suggestions that open under a
-field you've typed in can swallow a click.
+In a form, click the first box you can type in, then use Tab and shift+Tab to get to the rest. The suggestions that
+open under a field you've typed in can swallow a click. Don't click a dropdown: get to it the same way and type the
+whole choice. Leave out Return, which can send the form before it's ready.
 After anything that can move a list around, like a new or renamed file, the old positions are wrong. Use
 click_element, or look again first.
 If you need a terminal, open a new window for it. Never type into one that was already open: it belongs
