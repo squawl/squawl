@@ -248,12 +248,13 @@ def day(post: dict) -> str:
 
 
 def fingerprint(out: Path) -> None:
-    """Add ?v=<hash> to every style and script address. Browsers keep those files for a while, and
+    """Add ?v=<hash> to every style, script and drawing address. Browsers keep those files for a while, and
     without this a returning visitor gets a new page with the old styles."""
-    marks = {f.name: hashlib.sha256(f.read_bytes()).hexdigest()[:10] for f in out.iterdir() if f.suffix in (".css", ".js")}
+    files = [f for f in out.iterdir() if f.suffix in (".css", ".js")] + list(out.glob("blog/*/art.svg"))
+    marks = {f.relative_to(out).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest()[:10] for f in files}
     for html in out.rglob("*.html"):
         text = html.read_text(encoding="utf-8")
-        html.write_text(re.sub(r'((?:href|src)="/?)([\w-]+\.(?:css|js))"', lambda m: f'{m[1]}{m[2]}?v={marks[m[2]]}"', text), encoding="utf-8")
+        html.write_text(re.sub(r'((?:href|src)="/?)([\w-]+\.(?:css|js)|blog/[\w-]+/art\.svg)"', lambda m: f'{m[1]}{m[2]}?v={marks[m[2]]}"', text), encoding="utf-8")
 
 
 def build(out: Path, drafts: bool = False) -> list[dict]:
